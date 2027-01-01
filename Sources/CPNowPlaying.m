@@ -116,6 +116,11 @@ static UIImageView *ArtworkView(CGFloat radius) {
 	return view;
 }
 
+static void SetArtwork(UIImageView *view, UIImage *image, CGFloat size) {
+	view.contentMode = image ? UIViewContentModeScaleAspectFill : UIViewContentModeCenter;
+	view.image = image ?: CPSymbol(@"music.note", size, UIImageSymbolWeightMedium);
+}
+
 static UILabel *Label(CGFloat size, UIFontWeight weight, CGFloat alpha) {
 	UILabel *label = [UILabel new];
 	label.font = [UIFont systemFontOfSize:size weight:weight];
@@ -174,7 +179,7 @@ static NSString *NotPlaying(void) {
 	_name.text = media.hasTrack ? media.title : NotPlaying();
 	_name.alpha = media.hasTrack ? 1 : 0.5;
 	_artist.text = media.artist;
-	_artwork.image = media.artwork;
+	SetArtwork(_artwork, media.artwork, 18);
 	[_play setImage:CPSymbol(media.playing ? @"pause.fill" : @"play.fill", 20, UIImageSymbolWeightSemibold) forState:UIControlStateNormal];
 	_next.alpha = _previous.alpha = media.hasTrack ? 1 : 0.4;
 	_route.tintColor = media.routeName ? [UIColor colorWithRed:0.35 green:0.7 blue:1 alpha:1] : UIColor.whiteColor;
@@ -327,7 +332,7 @@ static NSString *Clock(NSTimeInterval time) {
 	_name.text = media.hasTrack ? media.title : NotPlaying();
 	_name.alpha = media.hasTrack ? 1 : 0.5;
 	_artist.text = media.artist;
-	_artwork.image = media.artwork;
+	SetArtwork(_artwork, media.artwork, 72);
 	_next.alpha = _previous.alpha = media.hasTrack ? 1 : 0.4;
 	[_play setImage:CPSymbol(media.playing ? @"pause.fill" : @"play.fill", 36, UIImageSymbolWeightSemibold) forState:UIControlStateNormal];
 	if (!_volume.dragging) _volume.value = media.volume;

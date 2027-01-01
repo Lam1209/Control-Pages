@@ -64,7 +64,7 @@
 	CPItem *_frozen;
 	CPCell _startCell;
 	NSArray<NSValue *> *_snapshot, *_sizes;
-	CGPoint _grab;
+	CGPoint _grab, _down;
 	CPCell _target;
 }
 
@@ -104,7 +104,10 @@
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
-	return !_library && ![touch.view isDescendantOfView:_addPill];
+	if (_library || [touch.view isDescendantOfView:_addPill]) return NO;
+	// Chỗ chạm xuống thật: lúc cử chỉ kéo bắt đầu thì ngón tay đã trượt đi một đoạn, có khi lọt vào khung góc
+	if ([gesture isKindOfClass:UIPanGestureRecognizer.class]) _down = [touch locationInView:self];
+	return YES;
 }
 
 - (void)layoutSubviews {
@@ -231,9 +234,7 @@
 	CGPoint point = [pan locationInView:self];
 	switch (pan.state) {
 		case UIGestureRecognizerStateBegan: {
-			CGPoint moved = [pan translationInView:self];
-			CGPoint start = CGPointMake(point.x - moved.x, point.y - moved.y);
-			[self grab:start];
+			[self grab:_down];
 			if (_dragged) [self dragTo:point];
 			break;
 		}

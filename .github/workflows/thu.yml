@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p out
           xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=16.0 -fobjc-arc -Wall -Wno-deprecated-declarations -Wno-undeclared-selector \
-            -DCP_TEST -I Sources -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework AVFoundation \
+            -DCP_TEST -I Sources -dynamiclib -undefined dynamic_lookup -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework AVFoundation \
             -o out/ControlPages.dylib Sources/*.m Sources/CPGrid.c Tests/thu.m
           codesign -f -s - out/ControlPages.dylib
 

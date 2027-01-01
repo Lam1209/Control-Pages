@@ -22,6 +22,11 @@ static const void *kLabelKey = &kLabelKey;
 	if ([identifier isEqualToString:CPItemMedia]) return @"Đang phát";
 	NSInteger radio = [CPLayout radioFor:identifier];
 	if (radio >= 0) return [CPConnect.shared titleFor:radio];
+	// Các nút cố định của iOS không có tên trong gói
+	static NSDictionary<NSString *, NSString *> *fixed;
+	if (!fixed) fixed = @{@"com.apple.control-center.DisplayModule": @"Độ sáng", @"com.apple.mediaremote.controlcenter.audio": @"Âm lượng", @"com.apple.FocusUIModule": @"Tập trung",
+		@"com.apple.control-center.OrientationLockModule": @"Khóa xoay", @"com.apple.control-center.MuteModule": @"Im lặng", @"com.apple.mediaremote.controlcenter.airplaymirroring": @"Phản chiếu màn hình"};
+	if (fixed[identifier]) return fixed[identifier];
 	NSBundle *bundle = [self bundleOf:identifier];
 	for (NSString *key in @[@"CFBundleDisplayName", @"CFBundleName"]) {
 		NSString *name = [bundle objectForInfoDictionaryKey:key];

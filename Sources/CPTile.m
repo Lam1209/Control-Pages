@@ -81,6 +81,7 @@ static UIImage *BadgeImage(NSString *name, CGFloat size) {
 	_subtitleLabel = [self labelWithWeight:UIFontWeightRegular alpha:0.6];
 	_chevron = [[UIImageView alloc] initWithImage:CPSymbol(@"chevron.up.chevron.down", 9, UIImageSymbolWeightSemibold)];
 	_chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.6];
+	_chevron.hidden = YES;
 	[_content addSubview:_chevron];
 	self.isAccessibilityElement = YES;
 	self.accessibilityTraits = UIAccessibilityTraitButton;

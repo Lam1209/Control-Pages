@@ -19,6 +19,7 @@
 - (void)setProgress:(CGFloat)progress animated:(BOOL)animated;  // 0 = đóng, 1 = mở hẳn
 - (void)modulesDidLayout;
 - (void)modulesChanged;                              // iOS vừa nạp thêm hoặc bớt mô-đun
+- (NSString *)identifierOfModule:(id)module;         // mô-đun hoặc khung chứa của nó -> tên
 - (void)willExpand:(NSString *)identifier;
 - (void)willCollapse:(NSString *)identifier;
 - (void)didCollapse:(NSString *)identifier;

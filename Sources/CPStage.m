@@ -45,6 +45,7 @@ static const void *kStageKey = &kStageKey;
 	CGFloat _dragStart;
 	BOOL _dragging, _open, _panelOpen;
 	NSString *_expanded, *_solo;
+	NSSet<NSString *> *_synced;  // các mô-đun đã xếp vào bố cục
 	CPEditor *_editor;
 }
 
@@ -319,6 +320,11 @@ static const void *kStageKey = &kStageKey;
 - (void)modulesDidLayout {
 	NSDictionary<NSString *, UIView *> *containers = self.containers;
 	CPLayout *layout = CPLayout.shared;
+	// iOS nạp mô-đun sau khi đã mở, hoặc thêm bớt giữa chừng: xếp lại ở lượt sau
+	if (_open && containers.count > 0 && ![[NSSet setWithArray:containers.allKeys] isEqualToSet:_synced]) {
+		__weak CPStage *weakSelf = self;
+		dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf modulesChanged]; });
+	}
 	for (NSString *identifier in containers) {
 		UIView *view = containers[identifier];
 		if (![view isKindOfClass:UIView.class]) continue;
@@ -340,6 +346,9 @@ static const void *kStageKey = &kStageKey;
 }
 
 - (void)syncModules {
+	NSArray *loaded = self.containers.allKeys;
+	_synced = loaded ? [NSSet setWithArray:loaded] : nil;
+	if (loaded.count == 0) return;
 	UIViewController *controller = self.collectionController;
 	NSMutableDictionary *sizes = [NSMutableDictionary new];
 	typedef struct { NSUInteger w, h; } LayoutSize;
@@ -374,9 +383,20 @@ static const void *kStageKey = &kStageKey;
 	[self expandModule:CPNativeMedia];
 }
 
+- (NSString *)identifierOfModule:(id)module {
+	NSString *identifier = CPGet(module, @"moduleIdentifier");
+	if ([identifier isKindOfClass:NSString.class]) return identifier;
+	NSDictionary *map = CPIvar(self.collectionController, "_moduleViewControllerByIdentifier");
+	if ([map isKindOfClass:NSDictionary.class]) for (NSString *key in map) {
+		if (map[key] == module || CPGet(map[key], @"contentModule") == module || CPGet(map[key], @"contentViewController") == module) return key;
+	}
+	return nil;
+}
+
 - (void)willExpand:(NSString *)identifier {
 	if (!self.active) return;
-	_expanded = identifier;
+	_expanded = identifier ?: _solo ?: @"?";
+	identifier = _expanded;
 	[self modulesDidLayout];
 	[self moduleView:identifier].hidden = NO;
 	self.userInteractionEnabled = NO;
@@ -386,6 +406,18 @@ static const void *kStageKey = &kStageKey;
 - (void)willCollapse:(NSString *)identifier {
 	if (!_expanded) return;
 	[UIView animateWithDuration:0.3 delay:0.05 options:0 animations:^{ [self setStageAlpha:1]; } completion:nil];
+	// Phòng khi iOS không báo lúc thu xong: kiểm tra lại để các trang không bị khóa chạm
+	NSString *name = _expanded;
+	__weak CPStage *weakSelf = self;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		CPStage *self = weakSelf;
+		if (!self || ![self->_expanded isEqualToString:name]) return;
+		SEL sel = @selector(isModuleExpandedForIdentifier:);
+		UIViewController *controller = self.collectionController;
+		if ([controller respondsToSelector:sel] && ((BOOL (*)(id, SEL, id))objc_msgSend)(controller, sel, name)) return;
+		CPLog(@"iOS không báo đã thu %@, tự mở khóa các trang", name);
+		[self didCollapse:name];
+	});
 }
 
 - (void)didCollapse:(NSString *)identifier {
@@ -501,6 +533,7 @@ static const void *kStageKey = &kStageKey;
 		container.alpha = 1;
 		container.userInteractionEnabled = YES;
 		native.alpha = 1;
+		native.layer.sublayerTransform = CATransform3DIdentity;
 		return;
 	}
 	CGFloat shown = CPClamp(_shown.value, 0, 1), panel = CPClamp(_panelSpring.value, 0, 1);
@@ -536,6 +569,8 @@ static const void *kStageKey = &kStageKey;
 		CGFloat near = CPClamp(1 - fabs((CGFloat)i - self->_position.value), 0, 1);
 		mark.tintColor = [UIColor colorWithWhite:near alpha:CPMix(0.55, 1, near)];
 	}];
+	// iOS đặt dòng trạng thái ở y=91,7; video mẫu ở y=89
+	native.layer.sublayerTransform = CATransform3DMakeTranslation(0, -2.7 * CPUnit(), 0);
 	if (!_expanded) {
 		_header.alpha = _index.alpha = (1 - panel) * (_editor ? 0 : 1);
 		native.alpha = 1 - panel;

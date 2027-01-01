@@ -43,6 +43,8 @@ static const NSInteger kMenuMaxRows = 7;
 	_title = [UILabel new];
 	_title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightMedium];
 	_title.textColor = UIColor.whiteColor;
+	_title.adjustsFontSizeToFitWidth = YES;
+	_title.minimumScaleFactor = 0.85;
 	_subtitle = [UILabel new];
 	_subtitle.font = [UIFont systemFontOfSize:12.0];
 	_subtitle.textColor = [UIColor colorWithWhite:1 alpha:0.6];
@@ -133,7 +135,7 @@ static const NSInteger kMenuMaxRows = 7;
 - (instancetype)initWithFrame:(CGRect)frame {
 	if (!(self = [super initWithFrame:frame])) return nil;
 	_rows = [NSMutableArray new];
-	_glass = [CPGlassView new];
+	_glass = [[CPGlassView alloc] initOverTiles:NO];
 	_glass.morphing = YES;
 	[self addSubview:_glass];
 	_listHolder = [UIView new];

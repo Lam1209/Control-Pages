@@ -144,6 +144,13 @@ static CPSpring Spring(NSString *name) {
 	return spring;
 }
 
+// Ô không nhận chạm thì ghi lại lớp nào đang chặn
+static void Blocked(UIView *view, int depth) {
+	if (depth > 12) return;
+	if (!view.userInteractionEnabled || view.hidden || view.alpha < 0.01) Say(@"       %*s%s chạm=%d ẩn=%d a=%.2f", depth, "", object_getClassName(view), view.userInteractionEnabled, view.hidden, view.alpha);
+	for (UIView *child in view.subviews) Blocked(child, depth + 1);
+}
+
 static void Tree(UIView *view, int depth, NSMutableString *text) {
 	if (depth > 24) return;
 	[text appendFormat:@"%*s%s %@ win=%@ a=%.2f h=%d r=%.0f%@%@\n", depth * 2, "", object_getClassName(view), NSStringFromCGRect(view.frame), NSStringFromCGRect([view convertRect:view.bounds toView:nil]), view.alpha, view.hidden, view.layer.cornerRadius,
@@ -178,7 +185,7 @@ static void CheckGrid(NSString *when) {
 			// Giữa ô, rồi sát mép trên: hàng đầu cao hơn vùng cuộn của iOS
 			for (NSNumber *y in @[@(CGRectGetMidY(want)), @(CGRectGetMinY(want) + 5)]) {
 				UIView *hit = [ControlWindow() hitTest:CGPointMake(CGRectGetMidX(want), y.doubleValue) withEvent:nil];
-				if (![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ ở y=%.0f lại trúng %@", item.identifier, y.doubleValue, hit.class); }
+				if (![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ ở y=%.0f lại trúng %@", item.identifier, y.doubleValue, hit.class); if (![CPLayout isCustom:item.identifier]) Blocked(view, 0); }
 			}
 		}
 		Check(count > 0 && wrong == 0, [NSString stringWithFormat:@"%@: %d ô nằm đúng lưới, %d lệch", when, count, wrong]);
@@ -424,6 +431,13 @@ static void Expanding(void) {
 	}
 
 }
+
+// Thay hàm bo góc C của iOS bằng cơ chế interpose của dyld (trên máy thật dùng MSHookFunction)
+extern double CPCompactRadius(void);
+extern double CCUICompactModuleContinuousCornerRadius(void) __attribute__((weak_import));
+__attribute__((used)) static const struct { const void *replacement, *original; } kInterpose[] __attribute__((section("__DATA,__interpose"))) = {
+	{(const void *)CPCompactRadius, (const void *)CCUICompactModuleContinuousCornerRadius},
+};
 
 // MARK: Nạp các nút gốc trong máy ảo
 

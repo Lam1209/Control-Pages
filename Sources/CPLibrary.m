@@ -64,7 +64,8 @@
 	self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 	CGFloat u = CPUnit(), height = MIN(frame.size.height * 0.62, 500 * u);
 	_sheet = [[UIView alloc] initWithFrame:CGRectMake(10 * u, frame.size.height - height - 10 * u, frame.size.width - 20 * u, height)];
-	_glass = [[CPGlassView alloc] initWithFrame:_sheet.bounds];
+	_glass = [[CPGlassView alloc] initOverTiles:YES];
+	_glass.frame = _sheet.bounds;
 	_glass.radius = 36 * u;
 	[_sheet addSubview:_glass];
 	_title = [[UILabel alloc] initWithFrame:CGRectMake(24 * u, 16 * u, _sheet.bounds.size.width - 90 * u, 28 * u)];

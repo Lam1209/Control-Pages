@@ -34,10 +34,24 @@ typedef UIView *(*CPGlassCreate)(CGRect, NSString *, NSDictionary *, NSError **)
 
 - (instancetype)initWithFrame:(CGRect)frame {
 	if (!(self = [super initWithFrame:frame])) return nil;
+	UIView *liquid = [CPGlassView liquidBackdrop];
+	_liquid = liquid != nil;
+	[self build:liquid ?: [CPGlassView systemBackdrop]];
+	return self;
+}
+
+// Nền mờ của các ô chỉ làm mờ hình nền phía sau, không làm mờ ô khác. Menu và thư viện nằm đè lên ô nên cần loại mờ thật.
+- (instancetype)initOverTiles:(BOOL)solid {
+	if (!(self = [super initWithFrame:CGRectZero])) return nil;
+	UIView *liquid = solid ? nil : [CPGlassView liquidBackdrop];
+	_liquid = liquid != nil;
+	[self build:liquid ?: [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:solid ? UIBlurEffectStyleSystemMaterialDark : UIBlurEffectStyleSystemThinMaterialDark]]];
+	return self;
+}
+
+- (void)build:(UIView *)backdrop {
 	self.userInteractionEnabled = NO;
-	_backdrop = [CPGlassView liquidBackdrop];
-	_liquid = _backdrop != nil;
-	if (!_backdrop) _backdrop = [CPGlassView systemBackdrop];
+	_backdrop = backdrop;
 	_backdrop.userInteractionEnabled = NO;
 	_backdrop.autoresizingMask = UIViewAutoresizingNone;
 	_backdrop.layer.masksToBounds = YES;
@@ -50,7 +64,6 @@ typedef UIView *(*CPGlassCreate)(CGRect, NSString *, NSDictionary *, NSError **)
 	_glowView.backgroundColor = UIColor.whiteColor;
 	_glowView.alpha = 0;
 	[self addSubview:_glowView];
-	return self;
 }
 
 - (void)layoutSubviews {

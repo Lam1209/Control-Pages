@@ -98,6 +98,25 @@ static double h_radius(id self, SEL _cmd) {
 	return CPTileRadius(CPCellFrame(0, 0, item.cell.w, item.cell.h).size);
 }
 
+// Thanh trượt, Tập trung, Im lặng... tự bo góc theo hàm C này của iOS (19 pt trên iPhone X). Đổi thành nửa ô để ra viên thuốc.
+static double (*o_compactRadius)(void);
+double CPCompactRadius(void) {
+	CPStage *stage = gStage;
+	if (CPPrefs.enabled && gHooked && (!stage || stage.active)) return CPTileRadius(CPCellFrame(0, 0, 1, 1).size);
+	return o_compactRadius ? o_compactRadius() : 19.0;
+}
+#ifndef CP_TEST  // trong máy ảo không có ElleKit: Tests/thu.m thay hàm này bằng cách của dyld
+extern void MSHookFunction(void *symbol, void *replacement, void **original);
+static void HookCompactRadius(void) {
+	dlopen("/System/Library/PrivateFrameworks/ControlCenterUIKit.framework/ControlCenterUIKit", RTLD_LAZY);
+	void *target = dlsym(RTLD_DEFAULT, "CCUICompactModuleContinuousCornerRadius");
+	if (target) MSHookFunction(target, (void *)CPCompactRadius, (void **)&o_compactRadius);
+	CPLog(@"Bo góc nút gốc: hàm=%d móc=%d", target != NULL, o_compactRadius != NULL);
+}
+#else
+static void HookCompactRadius(void) {}
+#endif
+
 // MARK: - Trung tâm điều khiển mở, đóng
 
 static id (*o_begin)(UIViewController *, SEL, BOOL, BOOL);
@@ -148,20 +167,20 @@ static void h_didUpdateModules(UIViewController *self, SEL _cmd, id controller) 
 
 static void (*o_willOpen)(UIViewController *, SEL, id, id);
 static void h_willOpen(UIViewController *self, SEL _cmd, id controller, id module) {
-	[StageOf(self) willExpand:IdentifierOf(module)];
+	[StageOf(self) willExpand:[StageOf(self) identifierOfModule:module]];
 	o_willOpen(self, _cmd, controller, module);
 }
 
 static void (*o_willClose)(UIViewController *, SEL, id, id);
 static void h_willClose(UIViewController *self, SEL _cmd, id controller, id module) {
 	o_willClose(self, _cmd, controller, module);
-	[StageOf(self) willCollapse:IdentifierOf(module)];
+	[StageOf(self) willCollapse:[StageOf(self) identifierOfModule:module]];
 }
 
 static void (*o_didClose)(UIViewController *, SEL, id, id);
 static void h_didClose(UIViewController *self, SEL _cmd, id controller, id module) {
 	o_didClose(self, _cmd, controller, module);
-	[StageOf(self) didCollapse:IdentifierOf(module)];
+	[StageOf(self) didCollapse:[StageOf(self) identifierOfModule:module]];
 }
 
 // Bảng "ứng dụng vừa dùng camera, micrô, vị trí" của iOS: nhường chỗ cho nó
@@ -253,6 +272,7 @@ __attribute__((constructor)) static void Start(void) {
 		if (!CPPrefs.enabled) { CPLog(@"Đang tắt trong Cài đặt"); return; }
 		if (!CPSafety.allowsLaunch) return;
 		gHooked = InstallHooks();
+		if (gHooked) HookCompactRadius();
 		CPLog(@"Móc nối %@", gHooked ? @"xong" : @"không thành công");
 		notify_register_dispatch("com.law.controlpages/reset", &token, dispatch_get_main_queue(), ^(int t) { [CPLayout.shared reset]; });
 	}
