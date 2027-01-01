@@ -22,21 +22,54 @@ static void DumpAll(NSString *name){
 }
 static NSMutableString *gLog;
 static void L(NSString *f,...){ va_list a; va_start(a,f); NSString *s=[[NSString alloc]initWithFormat:f arguments:a]; va_end(a); if(!gLog)gLog=[NSMutableString new]; [gLog appendFormat:@"%@\n",s]; [gLog writeToFile:[Out() stringByAppendingString:@"/log.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil]; }
-static void Tree(UIView *v,int d,NSMutableString *s){ if(d>26)return; [s appendFormat:@"%*s%s %p f=%@ a=%.2f h=%d r=%.1f\n",d*2,"",object_getClassName(v),v,NSStringFromCGRect(v.frame),v.alpha,v.hidden,v.layer.cornerRadius]; for(UIView *c in v.subviews)Tree(c,d+1,s); }
+
+static void Tree(UIView *v,int d,NSMutableString *s){ if(d>30)return; CGAffineTransform t=v.transform; [s appendFormat:@"%*s%s %p f=%@ b=%@ a=%.2f h=%d r=%.1f clip=%d t=[%.2f %.2f %.1f %.1f]%@\n",d*2,"",object_getClassName(v),v,NSStringFromCGRect(v.frame),NSStringFromCGRect(v.bounds),v.alpha,v.hidden,v.layer.cornerRadius,v.clipsToBounds,t.a,t.d,t.tx,t.ty,[v isKindOfClass:UILabel.class]?[@" " stringByAppendingString:((UILabel*)v).text?:@""]:@""];
+	if([v isKindOfClass:UIScrollView.class]){UIScrollView*c=(id)v;[s appendFormat:@"%*s  ~ inset=%@ adj=%@ off=%@ size=%@\n",d*2,"",NSStringFromUIEdgeInsets(c.contentInset),NSStringFromUIEdgeInsets(c.adjustedContentInset),NSStringFromCGPoint(c.contentOffset),NSStringFromCGSize(c.contentSize)];}
+	for(UIGestureRecognizer*g in v.gestureRecognizers)[s appendFormat:@"%*s  * %s en=%d del=%s\n",d*2,"",object_getClassName(g),g.enabled,g.delegate?object_getClassName(g.delegate):"-"];
+	for(UIView *c in v.subviews)Tree(c,d+1,s); }
 @interface UIWindow (P) + (NSArray*)allWindowsIncludingInternalWindows:(BOOL)a onlyVisibleWindows:(BOOL)b; @end
 static void Trees(NSString *name){ NSMutableString *s=[NSMutableString new]; for(UIWindow *w in [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:NO]) if([NSStringFromClass(w.class) containsString:@"ControlCenter"]) { [s appendFormat:@"WINDOW %@\n",w]; Tree(w,0,s);} [s writeToFile:[NSString stringWithFormat:@"%@/%@.txt",Out(),name] atomically:YES encoding:NSUTF8StringEncoding error:nil]; }
 static void After(double t, void(^b)(void)){ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(t*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ @try{b();}@catch(NSException *e){L(@"EXC %@",e);} }); }
+static void Shot(NSString *n, void(^then)(void)){ NSString *r=[NSString stringWithFormat:@"%@/%@.req",Out(),n]; [@"" writeToFile:r atomically:YES encoding:NSUTF8StringEncoding error:nil]; __block int k=0; __block void(^w)(void); w=^{ if(![NSFileManager.defaultManager fileExistsAtPath:r]||k++>60){ then(); w=nil; } else After(0.25,w); }; After(0.25,w); }
+static id G(id o,NSString *s){ SEL q=NSSelectorFromString(s); return [o respondsToSelector:q]?((id(*)(id,SEL))objc_msgSend)(o,q):[NSString stringWithFormat:@"(khong co %@)",s]; }
+static id IV(id o,NSString*n){ Ivar v=class_getInstanceVariable([o class],n.UTF8String); return v?object_getIvar(o,v):nil; }
+static id Same(id s,SEL c,id a){ return a; }
+static void HookSame(Class c,NSString *n){ Method m=class_getInstanceMethod(c,NSSelectorFromString(n)); if(m) method_setImplementation(m,(IMP)Same); L(@"hook %@ %@",n,m?@"ok":@"KHONG CO"); }
+static void DumpBundle(NSString *b){ NSString *p=[NSString stringWithFormat:@"%@/System/Library/ControlCenter/Bundles/%@.bundle",NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"]?:@"",b]; NSBundle *x=[NSBundle bundleWithPath:p]; NSError *e; BOOL ok=[x loadAndReturnError:&e]; L(@"bundle %@ load=%d principal=%@ info=%@ %@",b,ok,x.principalClass,x.infoDictionary[@"CFBundleIdentifier"],e?:@"");
+	unsigned n=0; Class *cl=objc_copyClassList(&n); NSMutableString *s=[NSMutableString new]; for(unsigned i=0;i<n;i++){ const char *im=class_getImageName(cl[i]); if(im&&strstr(im,[b stringByAppendingString:@".bundle"].UTF8String)) DumpClass(cl[i],s);} free(cl); [s writeToFile:[NSString stringWithFormat:@"%@/mod_%@.txt",Out(),b] atomically:YES encoding:NSUTF8StringEncoding error:nil]; }
 __attribute__((constructor)) static void init(void){
 	if(![NSProcessInfo.processInfo.processName isEqualToString:@"SpringBoard"]) return;
 	[NSFileManager.defaultManager createDirectoryAtPath:Out() withIntermediateDirectories:YES attributes:nil error:nil];
 	L(@"nap vao SpringBoard");
+	Class R=NSClassFromString(@"CCSModuleRepository"); L(@"repo=%@ family=%@",R,G((id)R,@"_deviceFamily"));
+	if(!R){ dlopen("/System/Library/PrivateFrameworks/ControlCenterServices.framework/ControlCenterServices",RTLD_NOW); R=NSClassFromString(@"CCSModuleRepository"); L(@"repo2=%@",R);}
+	HookSame(R,@"_queue_filterModuleMetadataByGestalt:"); HookSame(R,@"_queue_filterModuleMetadataByAssociatedBundleAvailability:"); HookSame(R,@"_queue_filterModuleMetadataByVisibilityPreference:");
 	After(12,^{
-		Class c=NSClassFromString(@"SBControlCenterController"); L(@"SBControlCenterController=%@ iOS %@",c,UIDevice.currentDevice.systemVersion);
-		L(@"bundles: %@",[NSFileManager.defaultManager contentsOfDirectoryAtPath:[NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"]?:@"" stringByAppendingString:@"/System/Library/ControlCenter/Bundles"] error:nil]);
-		id i=[c respondsToSelector:@selector(sharedInstance)]?((id(*)(id,SEL))objc_msgSend)(c,@selector(sharedInstance)):nil; L(@"sharedInstance=%@",i);
-		for(NSString *s in @[@"_sharedInstanceIfExists",@"sharedInstanceIfExists",@"_sharedInstanceCreatingIfNeeded"]) if([c respondsToSelector:NSSelectorFromString(s)]) L(@"%@=%@",s,((id(*)(id,SEL))objc_msgSend)(c,NSSelectorFromString(s)));
-		DumpAll(@"before");
-		if([i respondsToSelector:@selector(presentAnimated:)]) { ((void(*)(id,SEL,BOOL))objc_msgSend)(i,@selector(presentAnimated:),YES); L(@"presentAnimated"); }
-		After(4,^{ L(@"isVisible=%d",[i respondsToSelector:@selector(isVisible)]?((BOOL(*)(id,SEL))objc_msgSend)(i,@selector(isVisible)):-1); Trees(@"tree"); DumpAll(@"after"); L(@"xong"); });
+		Class c=NSClassFromString(@"SBControlCenterController");
+		id i=G((id)c,@"sharedInstance"); id vc=G(i,@"viewController"); id mm=IV(vc,@"_moduleManager"); id repo=IV(mm,@"_repository");
+		L(@"vc=%@ mm=%@ repo=%@",vc,mm,repo);
+		L(@"dirs=%@ family=%@",IV(repo,@"_directoryURLs"),G((id)R,@"_deviceFamily"));
+		L(@"allowed=%@",IV(repo,@"_allowedModuleIdentifiers"));
+		L(@"all=%@",[IV(repo,@"_allModuleMetadataByIdentifier") allKeys]);
+		L(@"available=%@",IV(repo,@"_availableModuleIdentifiers"));
+		L(@"loadable=%@",G(repo,@"loadableModuleIdentifiers"));
+		L(@"enabled=%@ instances=%@",G(mm,@"enabledModuleIdentifiers"),G(mm,@"moduleInstances"));
+		id sp=G((id)NSClassFromString(@"CCSModuleSettingsProvider"),@"sharedProvider");
+		L(@"fixed=%@ user=%@ ufixed=%@ dis=%@",G(sp,@"orderedFixedModuleIdentifiers"),G(sp,@"orderedUserEnabledModuleIdentifiers"),G(sp,@"orderedUserEnabledFixedModuleIdentifiers"),G(sp,@"userDisabledModuleIdentifiers"));
+		if([repo respondsToSelector:NSSelectorFromString(@"_updateAvailableModuleMetadata")]) ((void(*)(id,SEL))objc_msgSend)(repo,NSSelectorFromString(@"_updateAvailableModuleMetadata"));
+		for(NSString *b in @[@"ConnectivityModule",@"FocusUIModule",@"MediaControlsModule",@"MediaControlsAudioModule",@"DisplayModule",@"OrientationLockModule",@"MuteModule",@"LowPowerModule",@"FlashlightModule",@"AppearanceModule",@"ShazamModule",@"CalculatorModule",@"CameraModule",@"AirPlayMirroringModule",@"ReplayKitModule",@"TimerModule"]) DumpBundle(b);
+		After(3,^{
+		L(@"sau: available=%@ instances=%@",IV(repo,@"_availableModuleIdentifiers"),G(mm,@"moduleInstances"));
+		((void(*)(id,SEL,BOOL))objc_msgSend)(i,@selector(presentAnimated:),YES);
+		After(3,^{ L(@"isVisible=%d",((BOOL(*)(id,SEL))objc_msgSend)(i,@selector(isVisible))); Trees(@"tree_rest"); Shot(@"rest",^{
+			id cv=G(vc,@"moduleCollectionViewController"); L(@"vcs=%@",IV(cv,@"_moduleViewControllerByIdentifier")); id lo=G(cv,@"_currentLayoutOptions"); L(@"layoutOptions=%@",lo);
+			((void(*)(id,SEL,id))objc_msgSend)(cv,NSSelectorFromString(@"expandModuleWithIdentifier:"),@"com.apple.control-center.ConnectivityModule");
+			After(2,^{ Trees(@"tree_conn"); Shot(@"conn",^{
+				((void(*)(id,SEL,BOOL,id))objc_msgSend)(cv,NSSelectorFromString(@"dismissExpandedModuleAnimated:completion:"),YES,nil);
+				After(2,^{ ((void(*)(id,SEL,id))objc_msgSend)(cv,NSSelectorFromString(@"expandModuleWithIdentifier:"),@"com.apple.mediaremote.controlcenter.nowplaying");
+				After(2,^{ Trees(@"tree_media"); Shot(@"media",^{ ((void(*)(id,SEL,BOOL,id))objc_msgSend)(cv,NSSelectorFromString(@"dismissExpandedModuleAnimated:completion:"),YES,nil); After(1,^{ L(@"xong"); [@"" writeToFile:[Out() stringByAppendingString:@"/xong"] atomically:YES encoding:NSUTF8StringEncoding error:nil]; }); }); }); });
+			}); });
+		}); });
+		});
 	});
 }

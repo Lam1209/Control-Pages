@@ -1,66 +1,18 @@
-name: Khao sat iOS 16
-on:
-  push:
-    branches: ['claude/khao-sat']
-permissions:
-  contents: read
+name: Khao sat
+on: {push: {branches: [claude/khao-sat]}}
+permissions: {contents: read}
 jobs:
   simulator:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - name: Tai iOS 16.4 simulator
-        run: |
-          df -h / | tail -1
-          xcrun simctl list runtimes
-          time xcodebuild -downloadPlatform iOS -buildVersion 16.4 2>&1 | tail -3 || true
-          xcrun simctl list runtimes
-      - name: Nap probe
-        run: |
-          rt=$(xcrun simctl list runtimes | grep 'iOS 16' | grep -o 'com.apple.*' | tail -1)
-          echo "runtime=$rt"
-          id=$(xcrun simctl create X com.apple.CoreSimulator.SimDeviceType.iPhone-X "$rt")
+      - run: xcodebuild -downloadPlatform iOS -buildVersion 16.4 2>&1 | tail -1
+      - run: |
           mkdir -p out
           xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -o out/probe.dylib probe/probe.m
           codesign -f -s - out/probe.dylib
-          export SIMCTL_CHILD_PROBE_OUT="$PWD/out"
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b | tail -2
-          sleep 8
-          xcrun simctl io "$id" screenshot out/home.png
-          xcrun simctl spawn "$id" launchctl setenv PROBE_OUT "$PWD/out"
-          xcrun simctl spawn "$id" launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/out/probe.dylib"
-          xcrun simctl spawn "$id" launchctl kill SIGKILL system/com.apple.SpringBoard || xcrun simctl spawn "$id" launchctl stop com.apple.SpringBoard
-          sleep 24
-          xcrun simctl io "$id" screenshot out/cc.png
-          sleep 4
-          cat out/log.txt || true
-          ls -la out ~/Library/Logs/DiagnosticReports | head -60
+          probe/chay.sh "$PWD/out/probe.dylib" "$PWD/out"
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: sim, path: out}
-  device:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - name: Lay firmware iPhone X 16.7
-        run: |
-          df -h / | tail -1
-          brew install blacktop/tap/ipsw 2>&1 | tail -2
-          curl -fsSL 'https://api.ipsw.me/v4/device/iPhone10,3?type=ipsw' | python3 -c 'import json,sys; f=[x for x in json.load(sys.stdin)["firmwares"] if x["version"].startswith("16.")]; f.sort(key=lambda x:x["releasedate"] or "",reverse=True); print(f[0]["url"]); print([x["version"] for x in f],file=sys.stderr)' > url
-          cat url
-          mkdir -p w && cd w
-          ipsw extract --remote --dyld --dyld-arch arm64 "$(cat ../url)" 2>&1 | tail -5 || true
-          find . -type f | head; df -h / | tail -1
-      - name: Xuat header
-        run: |
-          cd w; mkdir -p ../out
-          dsc=$(find . -name 'dyld_shared_cache_arm64' | head -1); echo "dsc=$dsc"
-          for f in ControlCenterUI ControlCenterUIKit ControlCenterServices MediaControls WiFiKit WiFiKitUI SpringBoard; do
-            ipsw class-dump "$dsc" $f --headers -o ../out/$f >/dev/null 2>&1 || echo "khong co $f"
-          done
-          ls ../out
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: {name: device, path: out}
