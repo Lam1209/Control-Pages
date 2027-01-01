@@ -202,6 +202,16 @@ static void h_setSelected(UIView *self, SEL _cmd, BOOL selected) {
 	[CPNative buttonStateChanged:self];
 }
 
+// Nền trắng của nút gốc khi đang bật (Im lặng, Khóa xoay...): tròn theo ô
+static void (*o_buttonLayout)(UIView *, SEL);
+static void h_buttonLayout(UIView *self, SEL _cmd) {
+	o_buttonLayout(self, _cmd);
+	CGSize size = self.bounds.size;
+	if (!gStage.active || size.width > CPCellFrame(0, 0, 2, 2).size.width + 1) return;
+	UIView *back = CPIvar(self, "_highlightedBackgroundView");
+	if ([back isKindOfClass:UIView.class]) back.layer.cornerRadius = CPTileRadius(size);
+}
+
 static BOOL InstallHooks(void) {
 	Class overlay = CPClass(@"CCUIModularControlCenterOverlayViewController");
 	if (!overlay) {
@@ -232,6 +242,7 @@ static BOOL InstallHooks(void) {
 	CPHook(CPClass(@"CCUIScrollView"), @"hitTest:withEvent:", (IMP)h_scrollHit, (IMP *)&o_scrollHit);
 	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
 	CPHook(collection, @"layoutSubviews", (IMP)h_collectionLayout, (IMP *)&o_collectionLayout);
+	CPHook(CPClass(@"CCUIButtonModuleView"), @"layoutSubviews", (IMP)h_buttonLayout, (IMP *)&o_buttonLayout);
 	CPHook(CPClass(@"CCUIButtonModuleView"), @"setSelected:", (IMP)h_setSelected, (IMP *)&o_setSelected);
 	return YES;
 }

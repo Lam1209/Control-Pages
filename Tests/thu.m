@@ -264,6 +264,12 @@ static void Scenario(void) {
 			if (!CPSymbol(name, 15, UIImageSymbolWeightSemibold) && !hidden) Check(NO, [@"thiếu biểu tượng " stringByAppendingString:name]);
 		}
 	});
+	Do(0, ^{
+		// Góc bo: nền trắng của nút đang bật và thân thanh trượt phải bằng nửa ô
+		id mute = CPGet(CPGet([(NSDictionary *)CPIvar(CPGet(Overlay(), @"moduleCollectionViewController"), "_moduleViewControllerByIdentifier") objectForKey:@"com.apple.control-center.MuteModule"], @"contentViewController"), @"buttonView");
+		CGFloat radius = [(UIView *)CPIvar(mute, "_highlightedBackgroundView") layer].cornerRadius;
+		Check(fabs(radius - 32) < 0.5, [NSString stringWithFormat:@"nền nút Im lặng tròn (bo %.1f)", radius]);
+	});
 	Dump(@"cay-1");
 	CheckGrid(@"trang Yêu thích");
 	Shot(@"1-yeu-thich");
