@@ -69,6 +69,22 @@ static UIView *h_scrollHit(UIView *self, SEL _cmd, CGPoint point, UIEvent *event
 	return hit;
 }
 
+// Thanh trạng thái của iOS nằm trên vùng cuộn và đè lên mép trên của hàng đầu (y=125 tới 132):
+// chỗ nào có nút gốc thì nhường cho nút. Nút báo micro, camera trong phần đầu vẫn nhận chạm.
+static UIView *(*o_headerHit)(UIView *, SEL, CGPoint, UIEvent *);
+static UIView *h_headerHit(UIView *self, SEL _cmd, CGPoint point, UIEvent *event) {
+	UIView *hit = o_headerHit(self, _cmd, point, event);
+	CPStage *stage = gStage;
+	if (!hit || !stage.active || stage.page != 0 || ![self isDescendantOfView:stage.controller.view]) return hit;
+	UIView *bar = CPGet(self, @"statusBar");
+	if (hit != self && !([bar isKindOfClass:UIView.class] && [hit isDescendantOfView:bar])) return hit;
+	for (NSString *identifier in stage.moduleIdentifiers) {
+		UIView *module = [stage moduleView:identifier];
+		if (!module.hidden && [module pointInside:[self convertPoint:point toView:module] withEvent:event]) return nil;
+	}
+	return hit;
+}
+
 // Khung lúc nghỉ của một ô, iOS hỏi khi mở rộng và thu nhỏ mô-đun
 static CGRect (*o_compactFrame)(id, SEL, UIViewController *);
 static CGRect h_compactFrame(id self, SEL _cmd, UIViewController *container) {
@@ -240,6 +256,7 @@ static BOOL InstallHooks(void) {
 	CPHook(controller, @"compactModeFrameForContentModuleContainerViewController:", (IMP)h_compactFrame, (IMP *)&o_compactFrame);
 	CPHook(CPClass(@"CCUIContentModuleContainerViewController"), @"_continuousCornerRadiusForCompactState", (IMP)h_radius, (IMP *)&o_radius);
 	CPHook(CPClass(@"CCUIScrollView"), @"hitTest:withEvent:", (IMP)h_scrollHit, (IMP *)&o_scrollHit);
+	CPHook(CPClass(@"CCUIHeaderPocketView"), @"hitTest:withEvent:", (IMP)h_headerHit, (IMP *)&o_headerHit);
 	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
 	CPHook(collection, @"layoutSubviews", (IMP)h_collectionLayout, (IMP *)&o_collectionLayout);
 	CPHook(CPClass(@"CCUIButtonModuleView"), @"layoutSubviews", (IMP)h_buttonLayout, (IMP *)&o_buttonLayout);

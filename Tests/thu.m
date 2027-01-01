@@ -196,10 +196,12 @@ static void CheckGrid(NSString *when) {
 			count++;
 			if (!view || view.hidden || !Near(want, have)) { wrong++; Say(@"     lệch %@: cần %@, có %@ ẩn=%d", item.identifier, NSStringFromCGRect(want), NSStringFromCGRect(have), view.hidden); }
 			if (stage.editing) continue;
-			// Giữa ô, rồi sát mép trên: hàng đầu cao hơn vùng cuộn của iOS
-			for (NSNumber *y in @[@(CGRectGetMidY(want)), @(CGRectGetMinY(want) + 5)]) {
-				UIView *hit = [ControlWindow() hitTest:CGPointMake(CGRectGetMidX(want), y.doubleValue) withEvent:nil];
-				if (![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ ở y=%.0f lại trúng %@", item.identifier, y.doubleValue, hit.class); if (![CPLayout isCustom:item.identifier]) Blocked(view, 0); }
+			// Giữa ô, rồi sát mép trên ở giữa và hai đầu: hàng đầu cao hơn vùng cuộn và nằm dưới thanh trạng thái của iOS
+			CGFloat top = CGRectGetMinY(want) + 5;
+			for (NSValue *spot in @[@(CGPointMake(CGRectGetMidX(want), CGRectGetMidY(want))), @(CGPointMake(CGRectGetMidX(want), top)), @(CGPointMake(CGRectGetMinX(want) + 32, top)), @(CGPointMake(CGRectGetMaxX(want) - 32, top))]) {
+				CGPoint point = spot.CGPointValue;
+				UIView *hit = [ControlWindow() hitTest:point withEvent:nil];
+				if (![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ ở (%.0f,%.0f) lại trúng %@", item.identifier, point.x, point.y, hit.class); if (![CPLayout isCustom:item.identifier]) Blocked(view, 0); }
 			}
 		}
 		Check(count > 0 && wrong == 0, [NSString stringWithFormat:@"%@: %d ô nằm đúng lưới, %d lệch", when, count, wrong]);
