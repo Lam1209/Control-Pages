@@ -9,10 +9,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: thu-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   simulator:
     runs-on: macos-15

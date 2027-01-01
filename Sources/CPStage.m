@@ -91,9 +91,9 @@ static const void *kStageKey = &kStageKey;
 	_pages = pages;
 	[self buildHeader];
 
-	// Chèn ngay trên lớp nút gốc, dưới đầu trang của iOS (thanh trạng thái, chấm camera và micrô)
-	UIView *scroll = CPIvar(overlay, "_scrollView");
-	if (scroll.superview == overlay.view) [overlay.view insertSubview:self aboveSubview:scroll];
+	// Đặt trên cả đầu trang của iOS để nút + và nút nguồn nhận được chạm; chỗ khác vẫn cho chạm xuyên xuống
+	UIView *top = CPIvar(overlay, "_headerPocketView");
+	if (top.superview == overlay.view) [overlay.view insertSubview:self aboveSubview:top];
 	else [overlay.view addSubview:self];
 
 	_pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];

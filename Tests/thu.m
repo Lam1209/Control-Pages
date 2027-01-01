@@ -398,11 +398,29 @@ static id h_load(id self, SEL _cmd) {
 }
 static id h_same(id self, SEL _cmd, id argument) { return argument; }
 
+// Máy ảo không có sóng: coi như nút nào cũng dùng được, và điền danh sách mẫu khi menu gốc trống.
+static BOOL h_available(id self, SEL _cmd, CPRadio radio) { return YES; }
+static NSArray *(*o_entries)(id, SEL, CPRadio);
+static NSArray *h_entries(id self, SEL _cmd, CPRadio radio) {
+	NSArray *entries = o_entries(self, _cmd, radio);
+	if (entries.count > 1) return entries;
+	NSMutableArray *sample = [NSMutableArray new];
+	for (NSString *title in radio == CPRadioAirDrop ? @[@"Không nhận", @"Chỉ danh bạ", @"Mọi người trong 10 phút"] : @[@"Mạng thử 1", @"Mạng thử 2", @"Mạng thử 3", @"Cài đặt…"]) {
+		CPMenuEntry *entry = [CPMenuEntry title:title action:^{}];
+		entry.selected = sample.count == 1;
+		[sample addObject:entry];
+	}
+	return sample;
+}
+
 __attribute__((constructor)) static void StartTest(void) {
 	if (![NSProcessInfo.processInfo.processName isEqualToString:@"SpringBoard"]) return;
 	Class repository = CPClass(@"CCSModuleRepository");
 	CPHook(repository, @"_queue_loadAllModuleMetadata", (IMP)h_load, (IMP *)&o_load);
 	for (NSString *name in @[@"_queue_filterModuleMetadataByGestalt:", @"_queue_filterModuleMetadataByAssociatedBundleAvailability:", @"_queue_filterModuleMetadataByVisibilityPreference:"]) CPHook(repository, name, (IMP)h_same, NULL);
+	CPHook(CPConnect.class, @"isAvailable:", (IMP)h_available, NULL);
+	CPHook(CPConnect.class, @"supports:", (IMP)h_available, NULL);
+	CPHook(CPConnect.class, @"entriesFromSource:", (IMP)h_entries, (IMP *)&o_entries);
 	After(10, ^{
 		gController = CPGet(CPClass(@"SBControlCenterController"), @"sharedInstance");
 		if (Exists(@"sap")) {

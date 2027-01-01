@@ -35,8 +35,8 @@ static void (*o_collectionLayout)(UIView *, SEL);
 static void h_collectionLayout(UIView *self, SEL _cmd) {
 	o_collectionLayout(self, _cmd);
 	CPStage *stage = gStage;
-	if (!OwnsCollection(stage, self)) return;
-	for (UIView *view in self.subviews) {
+	if (!stage || ![self isDescendantOfView:stage.controller.view]) return;
+	if (stage.active) for (UIView *view in self.subviews) {
 		NSString *identifier = IdentifierOf(view);
 		CGRect frame;
 		if (!identifier || ![stage frame:&frame forModule:identifier inCollection:self]) continue;
@@ -140,6 +140,19 @@ static void h_didClose(UIViewController *self, SEL _cmd, id controller, id modul
 	[StageOf(self) didCollapse:IdentifierOf(module)];
 }
 
+// Bảng "ứng dụng vừa dùng camera, micrô, vị trí" của iOS: nhường chỗ cho nó
+static void (*o_sensorOpen)(UIViewController *, SEL);
+static void h_sensorOpen(UIViewController *self, SEL _cmd) {
+	[StageOf(self) willExpand:@"sensor"];
+	o_sensorOpen(self, _cmd);
+}
+
+static void (*o_sensorClosed)(UIViewController *, SEL);
+static void h_sensorClosed(UIViewController *self, SEL _cmd) {
+	o_sensorClosed(self, _cmd);
+	[StageOf(self) didCollapse:@"sensor"];
+}
+
 static void (*o_setSelected)(UIView *, SEL, BOOL);
 static void h_setSelected(UIView *self, SEL _cmd, BOOL selected) {
 	o_setSelected(self, _cmd, selected);
@@ -168,6 +181,8 @@ static BOOL InstallHooks(void) {
 	CPHook(overlay, @"moduleCollectionViewController:willOpenExpandedModule:", (IMP)h_willOpen, (IMP *)&o_willOpen);
 	CPHook(overlay, @"moduleCollectionViewController:willCloseExpandedModule:", (IMP)h_willClose, (IMP *)&o_willClose);
 	CPHook(overlay, @"moduleCollectionViewController:didCloseExpandedModule:", (IMP)h_didClose, (IMP *)&o_didClose);
+	CPHook(overlay, @"willOpenExpandedSensorAttributionViewController", (IMP)h_sensorOpen, (IMP *)&o_sensorOpen);
+	CPHook(overlay, @"didCloseExpandedSensorAttributionViewController", (IMP)h_sensorClosed, (IMP *)&o_sensorClosed);
 	CPHook(controller, @"layoutView:layoutRectForSubview:", (IMP)h_layoutRect, (IMP *)&o_layoutRect);
 	CPHook(controller, @"compactModeFrameForContentModuleContainerViewController:", (IMP)h_compactFrame, (IMP *)&o_compactFrame);
 	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
