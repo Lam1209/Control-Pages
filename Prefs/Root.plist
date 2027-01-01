@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>title</key>
+	<string>Control Pages</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mở Trung tâm điều khiển rồi vuốt lên để sang trang kế. Nếu SpringBoard lỗi 2 lần liên tiếp, tweak tự tắt để máy dùng bình thường. Bật hoặc tắt xong thì bấm Respring.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Bật Control Pages</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.law.controlpages</string>
+			<key>PostNotification</key>
+			<string>com.law.controlpages/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Trang</string>
+			<key>footerText</key>
+			<string>Trang Yêu thích luôn có.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Đang phát</string>
+			<key>key</key>
+			<string>pageNowPlaying</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.law.controlpages</string>
+			<key>PostNotification</key>
+			<string>com.law.controlpages/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Kết nối</string>
+			<key>key</key>
+			<string>pageConnectivity</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.law.controlpages</string>
+			<key>PostNotification</key>
+			<string>com.law.controlpages/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Kính</string>
+			<key>footerText</key>
+			<string>Dùng kính của Liquid (Gl)ass khi máy có cài. Tắt đi, hoặc không cài, thì dùng nền mờ của iOS. Đổi xong thì bấm Respring.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Dùng kính Liquid (Gl)ass</string>
+			<key>key</key>
+			<string>glass</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.law.controlpages</string>
+			<key>PostNotification</key>
+			<string>com.law.controlpages/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Bố cục</string>
+			<key>footerText</key>
+			<string>Trong Trung tâm điều khiển: bấm dấu + hoặc nhấn giữ chỗ trống để sắp xếp, xóa, đổi cỡ và thêm nút.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Xếp lại từ đầu</string>
+			<key>action</key>
+			<string>resetLayout</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Respring</string>
+			<key>action</key>
+			<string>respring</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Mở Trung tâm điều khiển một lần, làm lại thao tác bị lỗi, rồi bấm Gửi nhật ký. Nhật ký có tên các nút và loại kết nối, không có mật khẩu hay tên mạng.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Gửi nhật ký</string>
+			<key>action</key>
+			<string>exportLog</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Control Pages của Law. Made with Claude.</string>
+		</dict>
+	</array>
+</dict>
+</plist>

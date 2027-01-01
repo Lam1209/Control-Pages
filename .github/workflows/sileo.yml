@@ -1,0 +1,51 @@
+# Đưa bản phát hành mới nhất lên repo Sileo (GitHub Pages). Tách riêng khỏi phần build để không phải chờ
+# máy macOS. Cần bật một lần: Settings > Pages > Source: GitHub Actions.
+name: Cập nhật repo Sileo
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Build Control Pages]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['repo/**', 'CHANGELOG.md', '.github/workflows/sileo.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: sileo
+  cancel-in-progress: false
+
+jobs:
+  sileo:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Lấy mã nguồn từ repo
+        uses: actions/checkout@v6
+
+      - name: Tải hai file .deb của bản phát hành mới nhất
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir debs
+
+      - name: Dựng repo
+        run: python3 repo/build.py debs site "$GITHUB_REPOSITORY"
+
+      - name: Gửi trang lên GitHub Pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Đăng repo
+        id: deploy
+        uses: actions/deploy-pages@v5

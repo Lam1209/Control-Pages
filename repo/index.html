@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control Pages cho iPhone jailbreak</title>
+<meta name="description" content="Trung tâm điều khiển nhiều trang cho iPhone trên iOS 16. Thêm repo vào Sileo để cài.">
+<meta name="theme-color" content="#101716">
+<link rel="icon" href="CydiaIcon.png">
+<link rel="apple-touch-icon" href="CydiaIcon.png">
+<style>
+/* Hình nền xanh rêu ngả đen và các ô kính xám trong, lấy từ màn hình thật của tweak. */
+:root {
+  --ground: #0d1413;
+  --moss: #1f4f49;
+  --glass: rgba(255,255,255,.17);
+  --blue: #0a84ff;
+  --text: #f1f5f4;
+  --soft: #9db0ac;
+  --rule: #24322f;
+  --face: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ground); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { color: var(--text); font: 400 17px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--soft); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* Trung tâm điều khiển thu nhỏ: chạm để sang trang kế */
+.screen {
+  position: relative; display: block; width: 100%; height: 66vh; height: 66svh; min-height: 470px; overflow: hidden;
+  border: 0; padding: 0; color: #fff; font: inherit; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(160deg, #101716 18%, var(--moss) 62%, #16302d 100%);
+}
+.page { position: absolute; left: 50%; top: 50%; width: 299px; height: 378px; margin: -184px 0 0 -149.5px; transition: transform .62s cubic-bezier(.3,1.35,.5,1), opacity .3s ease-out; }
+.page.after { transform: translateY(374px) scale(.91,1.086); opacity: 0; }
+.page.before { transform: translateY(-210px) scale(.94,1.05); opacity: 0; }
+.page i { position: absolute; left: calc(var(--x) * 78.33px); top: calc(var(--y) * 78.33px); width: calc(var(--w,1) * 78.33px - 14.33px); height: calc(var(--h,1) * 78.33px - 14.33px);
+  border-radius: 36px; background: var(--glass); box-shadow: inset 0 0 0 .7px rgba(255,255,255,.28); font-style: normal; }
+.page i.on { background: #fff; color: #d3232f; }
+.page i.card { border-radius: 40px; }
+.page svg { position: absolute; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; width: 26px; height: 26px; left: 19px; top: 19px; }
+.page .dot { position: absolute; width: 37px; height: 37px; left: 13.5px; top: 13.5px; border-radius: 50%; background: rgba(255,255,255,.2); }
+.page .dot.blue { background: var(--blue); }
+.page .dot svg { width: 20px; height: 20px; left: 8.5px; top: 8.5px; }
+.page b { position: absolute; left: 62px; top: 0; line-height: 64px; font: 600 14px/64px var(--face); }
+.page b.low { left: 17px; top: auto; bottom: 15px; line-height: 18px; text-align: left; }
+.page b span { display: block; opacity: .65; }
+.marks { position: absolute; right: 14px; top: 50%; display: grid; gap: 30px; transform: translateY(-50%); }
+.marks svg { width: 19px; height: 19px; fill: currentColor; color: rgba(0,0,0,.55); transition: color .3s; }
+.marks .now { color: #fff; }
+
+/* Nội dung */
+main { max-width: 620px; margin: 0 auto; padding: 34px 24px calc(56px + env(safe-area-inset-bottom)); }
+h1 { font: 700 40px/1.05 var(--face); letter-spacing: -.02em; }
+h2 { font: 650 21px/1.25 var(--face); margin: 44px 0 12px; }
+.lead { margin: 12px 0 26px; font-size: 19px; line-height: 1.5; max-width: 34ch; }
+.add { display: block; padding: 16px 20px; border-radius: 15px; background: var(--text); color: #000; font: 650 18px/1.3 var(--face); text-align: center; text-decoration: none; }
+.add:active { background: #cdd2dc; }
+.address { display: flex; gap: 8px; align-items: center; margin-top: 14px; padding: 4px 4px 4px 0; border-bottom: 1px solid var(--rule); }
+.address code { flex: 1; min-width: 0; overflow-wrap: anywhere; letter-spacing: -.01em; font: 500 clamp(11px, 3vw, 14px)/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; user-select: all; -webkit-user-select: all; }
+button.copy { flex: none; min-width: 72px; padding: 11px 0; text-align: right; border: 0; background: none; color: #7cc0ff; font: 600 16px/1.3 var(--face); cursor: pointer; }
+.hint, small { color: var(--soft); font-size: 15px; line-height: 1.5; }
+.hint { margin-top: 12px; }
+ul { padding-left: 20px; }
+li + li { margin-top: 6px; }
+.files a { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); text-decoration: none; }
+.files a span:last-child { color: var(--soft); text-align: right; }
+footer { margin-top: 48px; color: var(--soft); font-size: 15px; }
+
+@media (min-width: 900px) {
+  body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 42vw); min-height: 100vh; }
+  main { order: -1; margin: 0; justify-self: end; padding: 9vh 7vw 9vh 40px; }
+  .screen { position: sticky; top: 0; height: 100vh; }
+  .page { scale: 1.25; }
+}
+@media (prefers-reduced-motion: reduce) { .page { transition: opacity .2s linear; } .page.after, .page.before { transform: none; } }
+</style>
+</head>
+<body>
+
+<button class="screen" id="screen" type="button" aria-label="Xem thử: chạm để sang trang kế">
+  <span class="page" aria-hidden="true">
+    <i style="--x:0;--y:0;--w:4"><span class="dot"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg></span><b>Đang phát</b></i>
+    <i style="--x:0;--y:1;--w:2"><span class="dot"><svg viewBox="0 0 24 24"><path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/></svg></span><b>Tập trung</b></i>
+    <i style="--x:2;--y:1;--w:2;--h:2" class="card"></i>
+    <i style="--x:0;--y:2" class="on"><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v8H6z"/></svg></i>
+    <i style="--x:1;--y:2"><svg viewBox="0 0 24 24"><path d="M3 10a14 14 0 0 1 18 0M6.5 13.5a9 9 0 0 1 11 0M10 17a4 4 0 0 1 4 0"/></svg></i>
+    <i style="--x:0;--y:3"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1.5 6v11h-5V9z"/></svg></i>
+    <i style="--x:1;--y:3"><svg viewBox="0 0 24 24"><path d="M4 8h4l1.5-2.5h5L16 8h4v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/></svg></i>
+    <i style="--x:2;--y:3;--h:2"></i><i style="--x:3;--y:3;--h:2"></i>
+    <i style="--x:0;--y:4;--w:2"><span class="dot"><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg></span><b>Hẹn giờ</b></i>
+  </span>
+  <span class="page after" aria-hidden="true">
+    <i style="--x:0;--y:0;--w:4;--h:4.8" class="card"><svg viewBox="0 0 24 24" style="width:150px;height:150px;left:74px;top:60px;stroke-width:.8"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><svg viewBox="0 0 60 24" style="width:150px;height:60px;left:74px;top:268px;fill:currentColor;stroke:none"><path d="M26 4l11 8-11 8zM4 12l7-5v10zM11 12l7-5v10zM56 12l-7-5v10zM49 12l-7-5v10z"/></svg></i>
+  </span>
+  <span class="page after" aria-hidden="true">
+    <i style="--x:0;--y:0;--w:4"><span class="dot"><svg viewBox="0 0 24 24"><path d="M12 3v18M4 14l8-5 8 5M9 20l3-2 3 2"/></svg></span><b>Chế độ máy bay</b></i>
+    <i style="--x:0;--y:1;--w:2;--h:2" class="card"><span class="dot blue"><svg viewBox="0 0 24 24"><path d="M3 10a14 14 0 0 1 18 0M6.5 13.5a9 9 0 0 1 11 0M10 17a4 4 0 0 1 4 0"/></svg></span><b class="low">Wi-Fi<span>Bật</span></b></i>
+    <i style="--x:2;--y:1;--w:2;--h:2" class="card"><span class="dot blue"><svg viewBox="0 0 24 24"><path d="M7 18a8 8 0 1 1 10 0M9.5 15a4 4 0 1 1 5 0M12 12v.1"/></svg></span><b class="low">AirDrop<span>Mọi người</span></b></i>
+    <i style="--x:0;--y:3;--w:2;--h:2" class="card"><span class="dot"><svg viewBox="0 0 24 24"><path d="M5 18v-3M10 18v-6M15 18V9M20 18V5"/></svg></span><b class="low">Di động<span>Tắt</span></b></i>
+    <i style="--x:2;--y:3;--w:2;--h:2" class="card"><span class="dot blue"><svg viewBox="0 0 24 24"><path d="M7 8l10 8-5 4V4l5 4L7 16"/></svg></span><b class="low">Bluetooth<span>Bật</span></b></i>
+  </span>
+  <span class="marks" aria-hidden="true">
+    <svg class="now" viewBox="0 0 24 24"><path d="M12 21S3 15 3 8.800A4.800 4.800 0 0 1 12 6.500 4.800 4.800 0 0 1 21 8.800C21 15 12 21 12 21z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M9 5l11-2v13a3 3 0 1 1-2-2.800V7L11 8.300V18a3 3 0 1 1-2-2.800z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M12 14.500a2.500 2.500 0 0 0 1-4.800 2.500 2.500 0 1 0-2 0 2.500 2.500 0 0 0 1 4.800zM11 15h2l1 7h-4zM6.200 4.800l1.400 1.400a6 6 0 0 0 0 8.600l-1.400 1.400a8 8 0 0 1 0-11.400zM17.800 4.800a8 8 0 0 1 0 11.400l-1.400-1.400a6 6 0 0 0 0-8.600z"/></svg>
+  </span>
+</button>
+
+<main>
+  <h1>Control Pages</h1>
+  <p class="lead">Trung tâm điều khiển nhiều trang cho iPhone jailbreak trên iOS 16: Yêu thích, Đang phát, Kết nối.</p>
+
+  <a class="add" href="sileo://source/{{URL}}">Thêm repo vào Sileo</a>
+  <div class="address"><code id="url">{{URL}}</code><button class="copy" id="copy" type="button">Sao chép</button></div>
+  <p class="hint">Nếu nút trên không mở Sileo: vào Sileo, chọn <b>Nguồn</b>, bấm dấu <b>+</b>, dán địa chỉ này rồi tìm “Control Pages”.</p>
+
+  <h2>Dùng thế nào</h2>
+  <ul>
+    <li>Mở Trung tâm điều khiển, vuốt lên để sang trang kế. Chạm biểu tượng ở cạnh phải để nhảy thẳng tới trang đó.</li>
+    <li>Bấm dấu + hoặc nhấn giữ chỗ trống để sắp xếp, xóa, đổi cỡ và thêm nút.</li>
+    <li>Chạm tên Wi-Fi, Bluetooth, AirDrop để mở menu. Chạm biểu tượng để bật tắt.</li>
+  </ul>
+
+  <h2>Cần có</h2>
+  <ul>
+    <li>iPhone chạy iOS 16, jailbreak RootHide hoặc rootless.</li>
+    <li>ElleKit và PreferenceLoader. Sileo sẽ tự cài nếu thiếu.</li>
+    <li>Không dùng chung với tweak khác cũng đổi bố cục Trung tâm điều khiển.</li>
+    <li>Muốn nền kính lỏng thì cài thêm Liquid (Gl)ass. Không có thì dùng nền mờ của iOS.</li>
+  </ul>
+  <p class="hint">Mới thử trong iOS Simulator 16.4 của Apple, chưa thử hết trên máy thật. Nếu SpringBoard lỗi 2 lần liên tiếp, tweak tự tắt.</p>
+
+  <h2>Có gì mới trong {{VERSION}}</h2>
+  <ul>
+{{CHANGES}}
+  </ul>
+
+  <h2>Tải file .deb</h2>
+  <div class="files">
+    <a href="{{ROOTHIDE}}"><span>RootHide</span><span>Dopamine bản RootHide</span></a>
+    <a href="{{ROOTLESS}}"><span>Rootless</span><span>Dopamine, palera1n</span></a>
+  </div>
+
+  <footer>Tác giả: Law. Made with Claude. <a href="{{SOURCE}}">Mã nguồn trên GitHub</a></footer>
+</main>
+
+<script>
+(function () {
+  var screen = document.getElementById('screen'), copy = document.getElementById('copy');
+  var pages = screen.querySelectorAll('.page'), marks = screen.querySelectorAll('.marks svg'), now = 0;
+  function go(n) {
+    now = n % pages.length;
+    pages.forEach(function (page, i) { page.className = 'page' + (i < now ? ' before' : i > now ? ' after' : ''); });
+    marks.forEach(function (mark, i) { mark.classList.toggle('now', i === now); });
+  }
+  var first = setTimeout(function () { go(1); }, 1800);  // tự lật một trang để thấy là lật được
+  screen.addEventListener('click', function () { clearTimeout(first); go(now + 1); });
+  copy.addEventListener('click', function () {
+    var url = document.getElementById('url');
+    function done(text) { copy.textContent = text; setTimeout(function () { copy.textContent = 'Sao chép'; }, 1800); }
+    function select() { getSelection().selectAllChildren(url); done('Đã chọn'); }
+    if (navigator.clipboard) navigator.clipboard.writeText(url.textContent).then(function () { done('Đã chép'); }, select);
+    else select();
+  });
+})();
+</script>
+</body>
+</html>

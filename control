@@ -1,0 +1,9 @@
+Package: com.law.controlpages
+Name: Control Pages
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Section: Tweaks
+Description: Trung tâm điều khiển nhiều trang kiểu iOS 18 và 26 cho iOS 16: Yêu thích, Đang phát, Kết nối. Tự xếp nút, đổi cỡ, menu giọt nước cho Wi-Fi, Bluetooth, AirDrop. Dùng kính của Liquid (Gl)ass nếu có. Made with Claude.
+Maintainer: Law
+Author: Law
+Depends: mobilesubstrate, preferenceloader, firmware (>= 16.0), firmware (<< 17.0)

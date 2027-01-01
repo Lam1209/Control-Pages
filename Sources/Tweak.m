@@ -1,0 +1,218 @@
+// Nối các trang vào Trung tâm điều khiển của iOS 16. Mọi móc nối đều kiểm tra lớp và hàm có thật rồi mới gắn.
+#import "CPConnect.h"
+#import "CPEditor.h"
+#import "CPLayout.h"
+#import "CPNative.h"
+#import "CPSafety.h"
+#import "CPStage.h"
+#import <dlfcn.h>
+#import <mach-o/dyld.h>
+#import <notify.h>
+
+typedef struct { struct { NSUInteger x, y; } origin; struct { NSUInteger width, height; } size; } CPModuleRect;
+
+static BOOL gHooked;
+
+static CPStage *StageOf(id overlay) {
+	return [CPStage stageForController:overlay create:NO];
+}
+
+// Bộ điều khiển lớp nút gốc -> sân khấu đang dùng nó
+static __weak CPStage *gStage;
+
+static NSString *IdentifierOf(id object) {
+	NSString *identifier = CPGet(object, @"moduleIdentifier");
+	return [identifier isKindOfClass:NSString.class] ? identifier : nil;
+}
+
+static BOOL OwnsCollection(CPStage *stage, UIView *collection) {
+	return stage.active && collection && [collection isDescendantOfView:stage.controller.view];
+}
+
+// MARK: - Lớp nút gốc: vị trí từng ô
+
+static void (*o_collectionLayout)(UIView *, SEL);
+static void h_collectionLayout(UIView *self, SEL _cmd) {
+	o_collectionLayout(self, _cmd);
+	CPStage *stage = gStage;
+	if (!OwnsCollection(stage, self)) return;
+	for (UIView *view in self.subviews) {
+		NSString *identifier = IdentifierOf(view);
+		CGRect frame;
+		if (!identifier || ![stage frame:&frame forModule:identifier inCollection:self]) continue;
+		view.bounds = (CGRect){view.bounds.origin, frame.size};
+		view.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+	}
+	[stage modulesDidLayout];
+}
+
+static CGRect (*o_frameForSubview)(UIView *, SEL, UIView *);
+static CGRect h_frameForSubview(UIView *self, SEL _cmd, UIView *subview) {
+	CGRect frame;
+	CPStage *stage = gStage;
+	if (OwnsCollection(stage, self) && [stage frame:&frame forModule:IdentifierOf(subview) inCollection:self]) return frame;
+	return o_frameForSubview(self, _cmd, subview);
+}
+
+// Khung lúc nghỉ của một ô, iOS hỏi khi mở rộng và thu nhỏ mô-đun
+static CGRect (*o_compactFrame)(id, SEL, UIViewController *);
+static CGRect h_compactFrame(id self, SEL _cmd, UIViewController *container) {
+	CGRect frame;
+	CPStage *stage = gStage;
+	UIView *collection = CPGet(self, @"moduleCollectionView");
+	if (OwnsCollection(stage, collection) && [stage frame:&frame forModule:IdentifierOf(container) inCollection:collection]) return frame;
+	return o_compactFrame(self, _cmd, container);
+}
+
+static CPModuleRect (*o_layoutRect)(id, SEL, UIView *, UIView *);
+static CPModuleRect h_layoutRect(id self, SEL _cmd, UIView *layoutView, UIView *subview) {
+	CPModuleRect rect = o_layoutRect(self, _cmd, layoutView, subview);
+	CPStage *stage = gStage;
+	if (!OwnsCollection(stage, layoutView)) return rect;
+	CPItem *item = [CPLayout.shared itemFor:IdentifierOf(subview)];
+	if (item) rect = (CPModuleRect){{(NSUInteger)item.cell.x, (NSUInteger)item.cell.y}, {(NSUInteger)item.cell.w, (NSUInteger)item.cell.h}};
+	return rect;
+}
+
+// MARK: - Trung tâm điều khiển mở, đóng
+
+static id (*o_begin)(UIViewController *, SEL, BOOL, BOOL);
+static id h_begin(UIViewController *self, SEL _cmd, BOOL animated, BOOL interactive) {
+	[CPSafety controlCenterWillOpen];
+	id result = o_begin(self, _cmd, animated, interactive);
+	CPStage *stage = [CPStage stageForController:self create:YES];
+	gStage = stage;
+	[stage opened];
+	return result;
+}
+
+static void (*o_didDisappear)(UIViewController *, SEL, BOOL);
+static void h_didDisappear(UIViewController *self, SEL _cmd, BOOL animated) {
+	o_didDisappear(self, _cmd, animated);
+	[StageOf(self) closed];
+	[CPSafety controlCenterDidClose];
+}
+
+static void (*o_update)(UIViewController *, SEL, id, id);
+static void h_update(UIViewController *self, SEL _cmd, id state, id completion) {
+	o_update(self, _cmd, state, completion);
+	SEL sel = @selector(clampedPresentationProgress);
+	if (![state respondsToSelector:sel]) return;
+	CGFloat progress = ((double (*)(id, SEL))objc_msgSend)(state, sel);
+	[StageOf(self) setProgress:progress animated:YES];
+}
+
+static BOOL (*o_shouldBegin)(UIViewController *, SEL, UIGestureRecognizer *);
+static BOOL h_shouldBegin(UIViewController *self, SEL _cmd, UIGestureRecognizer *gesture) {
+	if ([StageOf(self) blocksNativeGesture:gesture]) return NO;
+	return o_shouldBegin(self, _cmd, gesture);
+}
+
+static BOOL (*o_scrollShouldBegin)(UIViewController *, SEL, id, UIGestureRecognizer *);
+static BOOL h_scrollShouldBegin(UIViewController *self, SEL _cmd, id scroll, UIGestureRecognizer *gesture) {
+	if ([StageOf(self) blocksNativeGesture:gesture]) return NO;
+	return o_scrollShouldBegin(self, _cmd, scroll, gesture);
+}
+
+static void (*o_didUpdateModules)(UIViewController *, SEL, id);
+static void h_didUpdateModules(UIViewController *self, SEL _cmd, id controller) {
+	o_didUpdateModules(self, _cmd, controller);
+	[StageOf(self) modulesChanged];
+}
+
+// MARK: - Mô-đun mở rộng
+
+static void (*o_willOpen)(UIViewController *, SEL, id, id);
+static void h_willOpen(UIViewController *self, SEL _cmd, id controller, id module) {
+	[StageOf(self) willExpand:IdentifierOf(module)];
+	o_willOpen(self, _cmd, controller, module);
+}
+
+static void (*o_willClose)(UIViewController *, SEL, id, id);
+static void h_willClose(UIViewController *self, SEL _cmd, id controller, id module) {
+	o_willClose(self, _cmd, controller, module);
+	[StageOf(self) willCollapse:IdentifierOf(module)];
+}
+
+static void (*o_didClose)(UIViewController *, SEL, id, id);
+static void h_didClose(UIViewController *self, SEL _cmd, id controller, id module) {
+	o_didClose(self, _cmd, controller, module);
+	[StageOf(self) didCollapse:IdentifierOf(module)];
+}
+
+static void (*o_setSelected)(UIView *, SEL, BOOL);
+static void h_setSelected(UIView *self, SEL _cmd, BOOL selected) {
+	o_setSelected(self, _cmd, selected);
+	[CPNative buttonStateChanged:self];
+}
+
+static BOOL InstallHooks(void) {
+	Class overlay = CPClass(@"CCUIModularControlCenterOverlayViewController");
+	if (!overlay) {
+		dlopen("/System/Library/PrivateFrameworks/ControlCenterUI.framework/ControlCenterUI", RTLD_NOW);
+		overlay = CPClass(@"CCUIModularControlCenterOverlayViewController");
+	}
+	Class controller = CPClass(@"CCUIModuleCollectionViewController"), collection = CPClass(@"CCUIModuleCollectionView");
+	// Thiếu một trong các lớp chính thì đừng móc gì: giữ nguyên Trung tâm điều khiển của iOS.
+	for (NSString *name in @[@"_scrollView", @"_containerView", @"_headerPocketView"]) {
+		if (!overlay || !class_getInstanceVariable(overlay, name.UTF8String)) { CPLog(@"iOS này không có %@, bỏ qua", name); return NO; }
+	}
+	if (!controller || !collection || !class_getInstanceVariable(controller, "_moduleContainerViewByIdentifier")) { CPLog(@"iOS này không có lớp nút quen thuộc, bỏ qua"); return NO; }
+	BOOL ok = CPHook(overlay, @"_beginPresentationAnimated:interactive:", (IMP)h_begin, (IMP *)&o_begin)
+		&& CPHook(overlay, @"viewDidDisappear:", (IMP)h_didDisappear, (IMP *)&o_didDisappear)
+		&& CPHook(overlay, @"_updatePresentationForTransitionState:withCompletionHander:", (IMP)h_update, (IMP *)&o_update);
+	if (!ok) return NO;
+	CPHook(overlay, @"gestureRecognizerShouldBegin:", (IMP)h_shouldBegin, (IMP *)&o_shouldBegin);
+	CPHook(overlay, @"scrollView:gestureRecognizerShouldBegin:", (IMP)h_scrollShouldBegin, (IMP *)&o_scrollShouldBegin);
+	CPHook(overlay, @"moduleCollectionViewControllerDidUpdateModules:", (IMP)h_didUpdateModules, (IMP *)&o_didUpdateModules);
+	CPHook(overlay, @"moduleCollectionViewController:willOpenExpandedModule:", (IMP)h_willOpen, (IMP *)&o_willOpen);
+	CPHook(overlay, @"moduleCollectionViewController:willCloseExpandedModule:", (IMP)h_willClose, (IMP *)&o_willClose);
+	CPHook(overlay, @"moduleCollectionViewController:didCloseExpandedModule:", (IMP)h_didClose, (IMP *)&o_didClose);
+	CPHook(controller, @"layoutView:layoutRectForSubview:", (IMP)h_layoutRect, (IMP *)&o_layoutRect);
+	CPHook(controller, @"compactModeFrameForContentModuleContainerViewController:", (IMP)h_compactFrame, (IMP *)&o_compactFrame);
+	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
+	CPHook(collection, @"layoutSubviews", (IMP)h_collectionLayout, (IMP *)&o_collectionLayout);
+	CPHook(CPClass(@"CCUIButtonModuleView"), @"setSelected:", (IMP)h_setSelected, (IMP *)&o_setSelected);
+	return YES;
+}
+
+// MARK: - Nhật ký gửi sang Cài đặt
+
+static NSString *Report(void) {
+	NSMutableString *text = [NSMutableString new];
+	NSOperatingSystemVersion os = NSProcessInfo.processInfo.operatingSystemVersion;
+	CGSize screen = UIScreen.mainScreen.bounds.size;
+	[text appendFormat:@"Control Pages %s\niOS %ld.%ld.%ld, màn hình %.0fx%.0f @%.0fx\n", CP_VERSION, (long)os.majorVersion, (long)os.minorVersion, (long)os.patchVersion, screen.width, screen.height, UIScreen.mainScreen.scale];
+	[text appendFormat:@"Bật: %d, móc nối: %d, %@, nền: %@\n", CPPrefs.enabled, gHooked, [CPSafety status], [CPGlassView kind]];
+	NSMutableArray *tweaks = [NSMutableArray new];
+	for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+		const char *name = _dyld_get_image_name(i);
+		NSString *path = name ? @(name) : @"";
+		if ([path containsString:@"/TweakInject/"] || [path containsString:@"/DynamicLibraries/"]) [tweaks addObject:path.lastPathComponent];
+	}
+	[text appendFormat:@"Tweak trong SpringBoard: %@\n", [tweaks componentsJoinedByString:@", "]];
+	CPStage *stage = gStage;
+	[text appendFormat:@"Mô-đun gốc: %@\n", [[stage moduleIdentifiers] componentsJoinedByString:@", "]];
+	for (CPItem *item in CPLayout.shared.items) {
+		[text appendFormat:@"  %@ (%d,%d) %dx%d%@\n", item.identifier, item.cell.x, item.cell.y, item.cell.w, item.cell.h, [CPLayout.shared isVisible:item.identifier] ? @"" : @" chưa hiện"];
+	}
+	[text appendFormat:@"\n%@", CPLogText()];
+	return text;
+}
+
+__attribute__((constructor)) static void Start(void) {
+	@autoreleasepool {
+		if (![NSProcessInfo.processInfo.processName isEqualToString:@"SpringBoard"]) return;
+		CPLoadPreferences();
+		int token;
+		notify_register_dispatch("com.law.controlpages/report", &token, dispatch_get_main_queue(), ^(int t) {
+			CPWritePreference(@"report", Report());
+			notify_post("com.law.controlpages/reportready");
+		});
+		if (!CPPrefs.enabled) { CPLog(@"Đang tắt trong Cài đặt"); return; }
+		if (!CPSafety.allowsLaunch) return;
+		gHooked = InstallHooks();
+		CPLog(@"Móc nối %@", gHooked ? @"xong" : @"không thành công");
+		notify_register_dispatch("com.law.controlpages/reset", &token, dispatch_get_main_queue(), ^(int t) { [CPLayout.shared reset]; });
+	}
+}

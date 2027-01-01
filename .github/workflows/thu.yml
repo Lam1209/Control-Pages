@@ -1,0 +1,47 @@
+# Chạy thử tweak trong iOS Simulator 16.4 (iPhone X) và chụp ảnh từng bước.
+name: Chạy thử trong Simulator
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Dịch tweak cho Simulator
+        run: |
+          mkdir -p out
+          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=16.0 -fobjc-arc -Wall -Wno-deprecated-declarations -Wno-undeclared-selector \
+            -DCP_TEST -I Sources -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework AVFoundation \
+            -o out/ControlPages.dylib Sources/*.m Sources/CPGrid.c Tests/thu.m
+          codesign -f -s - out/ControlPages.dylib
+
+      - name: Tải iOS 16.4 cho Simulator
+        run: |
+          for i in 1 2 3; do  # máy chủ của Apple thỉnh thoảng trả lỗi
+            xcodebuild -downloadPlatform iOS -buildVersion 16.4 > tai.txt 2>&1 || true
+            tr '\r' '\n' < tai.txt | tail -2
+            for k in 1 2 3 4 5 6; do xcrun simctl list runtimes | grep -q 'iOS 16' && exit 0; sleep 10; done
+          done
+          exit 1
+
+      - name: Chạy thử
+        run: Tests/chay.sh "$PWD/out/ControlPages.dylib" "$PWD/out"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sim
+          path: out

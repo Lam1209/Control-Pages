@@ -1,0 +1,136 @@
+# Build Control Pages thành hai file .deb trên máy chủ của GitHub, không cần máy tính:
+#   RootHide  (Dopamine RootHide)
+#   Rootless  (Dopamine, palera1n rootless)
+# Mỗi file chạy được cả trên chip A11 (arm64) lẫn A12 trở lên (arm64e). Phần arm64e của iOS 14+ chỉ
+# trình biên dịch của Apple mới tạo đúng, nên máy build phải là macOS.
+# Bộ công cụ được ghim đúng phiên bản để kết quả không đổi theo thời gian.
+name: Build Control Pages
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  THEOS_COMMIT: 1907fbdb8173c0b19a68a0037c242be985cc80f0
+  SDKS_COMMIT: 4e758fde09452752d94494591eba65624e4aa56e
+  SDK_NAME: iPhoneOS16.5.sdk
+  LDID_VERSION: v2.1.5-procursus7
+
+jobs:
+  deb:
+    runs-on: macos-15-intel  # nhóm máy Apple Silicon của GitHub hay hết chỗ, phải chờ rất lâu
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Lấy mã nguồn từ repo
+        uses: actions/checkout@v6
+
+      - name: Thử phần tính lưới
+        run: |
+          clang -O1 -fsanitize=address,undefined -I Sources Tests/luoi.c Sources/CPGrid.c -o "$RUNNER_TEMP/luoi"
+          "$RUNNER_TEMP/luoi"
+
+      - name: Cài công cụ ký ldid
+        run: |
+          arch=$(uname -m)
+          case "$arch" in
+            x86_64) sum=9d46e0feedf96e399edfca09872802ba21e729f79c01927ad25ea2b0a35bca23 ;;
+            arm64)  sum=5dff8e6b8d9dc3ff7226276c81e09930865f15381f54cb55b98b196a94c5ca50 ;;
+          esac
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o "$HOME/bin/ldid" \
+            "https://github.com/ProcursusTeam/ldid/releases/download/$LDID_VERSION/ldid_macosx_$arch"
+          echo "$sum  $HOME/bin/ldid" | shasum -a 256 -c
+          chmod +x "$HOME/bin/ldid"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+          clang --version | head -n 1
+
+      - name: Tải Theos bản RootHide và SDK iOS
+        run: |
+          fetch() {  # fetch <chủ/repo> <commit> <thư mục>
+            git init -q "$3"
+            git -C "$3" remote add origin "https://github.com/$1.git"
+            git -C "$3" fetch -q --depth 1 --filter=blob:none origin "$2"
+          }
+          theos="$HOME/theos"
+          fetch roothide/theos "$THEOS_COMMIT" "$theos"
+          git -C "$theos" checkout -q FETCH_HEAD
+          git -C "$theos" submodule update -q --init --recursive --depth 1
+
+          fetch theos/sdks "$SDKS_COMMIT" "$HOME/sdks"
+          git -C "$HOME/sdks" sparse-checkout set "$SDK_NAME"
+          git -C "$HOME/sdks" checkout -q FETCH_HEAD
+          mkdir -p "$theos/sdks"
+          ln -sfn "$HOME/sdks/$SDK_NAME" "$theos/sdks/$SDK_NAME"
+          echo "THEOS=$theos" >> "$GITHUB_ENV"
+
+      - name: Build hai bản
+        run: |
+          for scheme in roothide rootless; do
+            make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=$scheme ARCHS="arm64 arm64e"
+          done
+          ls -l packages
+
+      - name: Kiểm tra và đặt tên gói
+        run: |
+          version=$(sed -n 's/^Version: *//p' control)
+          mkdir -p out
+
+          check() {  # check <kiến trúc gói> <thư mục gốc trong gói> <tên file>
+            deb=$(ls packages/*_"$1".deb)
+            echo "== $deb"
+            root="$RUNNER_TEMP/$1"
+            mkdir -p "$root"
+            (cd "$root" && ar x "$GITHUB_WORKSPACE/$deb" && tar -xOf control.tar.* ./control && tar -xf data.tar.*)
+            for file in Library/MobileSubstrate/DynamicLibraries/ControlPages.dylib \
+                        Library/MobileSubstrate/DynamicLibraries/ControlPages.plist \
+                        Library/PreferenceBundles/ControlPagesPrefs.bundle/ControlPagesPrefs \
+                        Library/PreferenceBundles/ControlPagesPrefs.bundle/Root.plist \
+                        Library/PreferenceLoader/Preferences/ControlPagesPrefs.plist; do
+              test -s "$root$2/$file" || { echo "::error::Gói thiếu $2/$file"; exit 1; }
+            done
+            for binary in Library/MobileSubstrate/DynamicLibraries/ControlPages.dylib \
+                          Library/PreferenceBundles/ControlPagesPrefs.bundle/ControlPagesPrefs; do
+              archs=$(lipo -archs "$root$2/$binary")
+              echo "$binary: $archs"
+              test "$archs" = "arm64 arm64e" || { echo "::error::$binary thiếu kiến trúc"; exit 1; }
+            done
+            otool -L "$root$2/Library/MobileSubstrate/DynamicLibraries/ControlPages.dylib"
+            cp "$deb" "out/$3"
+          }
+          check iphoneos-arm64e ""        "Control-Pages_${version}_RootHide.deb"
+          check iphoneos-arm64  "/var/jb" "Control-Pages_${version}_Rootless.deb"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Lưu vào Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Control-Pages-deb
+          path: out/*.deb
+
+      - name: Đưa lên Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          printf '%s\n' \
+            "Chọn đúng một file theo kiểu jailbreak, mở bằng Sileo rồi cài. Cần iOS 16." "" \
+            "- **Control-Pages_${VERSION}_RootHide.deb**: Dopamine bản RootHide" \
+            "- **Control-Pages_${VERSION}_Rootless.deb**: Dopamine, palera1n rootless" "" \
+            "Đã chạy thử trong iOS Simulator 16.4 (iPhone X). Chưa thử hết trên máy thật, xem phần Đã thử tới đâu trong README." > notes.md
+          gh release create "$tag" out/*.deb --target "$GITHUB_SHA" \
+            --title "Control Pages $VERSION (build $GITHUB_RUN_NUMBER)" --notes-file notes.md \
+            || gh release upload "$tag" out/*.deb --clobber
