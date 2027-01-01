@@ -2,22 +2,22 @@ name: Khao sat
 on: {push: {branches: [claude/khao-sat]}}
 permissions: {contents: read}
 jobs:
-  simulator:
+  hinh:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
       - run: |
           for i in 1 2 3; do
             xcodebuild -downloadPlatform iOS -buildVersion 16.4 > tai.txt 2>&1 || true; tr '\r' '\n' < tai.txt | tail -2
             for k in 1 2 3 4 5 6; do xcrun simctl list runtimes | grep -q 'iOS 16' && exit 0; sleep 10; done
           done
           exit 1
-      - run: |
-          mkdir -p out
-          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -o out/probe.dylib probe/probe.m
-          codesign -f -s - out/probe.dylib
-          probe/chay.sh "$PWD/out/probe.dylib" "$PWD/out"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: {name: sim, path: out}
+      - name: Liet ke goi hinh
+        run: |
+          root=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['runtimeRoot'] for r in json.load(sys.stdin)['runtimes'] if r['version'].startswith('16')][0])")
+          echo "GOC $root"
+          cd "$root"
+          find . -type d -name '*.ca' 2>/dev/null | grep -iE 'ControlCenter|MediaControls|DisplayModule|Orientation|Mute|Timer' | sed 's/^/CA /' | head -80
+          for f in System/Library/PrivateFrameworks/MediaControls.framework System/Library/ControlCenter/Bundles/DisplayModule.bundle System/Library/ControlCenter/Bundles/AirPlayMirroringModule.bundle System/Library/ControlCenter/Bundles/AudioModule.bundle; do
+            echo "THUMUC $f"; ls "$f" 2>&1 | head -40 | sed 's/^/  /'
+          done
