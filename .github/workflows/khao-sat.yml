@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: |
           for i in 1 2 3; do
-            xcodebuild -downloadPlatform iOS -buildVersion 16.4 > tai.txt 2>&1; tr '\r' '\n' < tai.txt | tail -2
+            xcodebuild -downloadPlatform iOS -buildVersion 16.4 > tai.txt 2>&1 || true; tr '\r' '\n' < tai.txt | tail -2
             for k in 1 2 3 4 5 6; do xcrun simctl list runtimes | grep -q 'iOS 16' && exit 0; sleep 10; done
           done
           exit 1
