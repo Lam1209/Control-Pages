@@ -74,6 +74,15 @@ static CPModuleRect h_layoutRect(id self, SEL _cmd, UIView *layoutView, UIView *
 	return rect;
 }
 
+// Bo góc theo cỡ ô: 1x1 tròn, 2x1 và 1x2 dạng viên thuốc, 2x2 bo 36 pt
+static double (*o_radius)(id, SEL);
+static double h_radius(id self, SEL _cmd) {
+	CPStage *stage = gStage;
+	CPItem *item = stage.active ? [CPLayout.shared itemFor:IdentifierOf(self)] : nil;
+	if (!item) return o_radius(self, _cmd);
+	return CPTileRadius(CPCellFrame(0, 0, item.cell.w, item.cell.h).size);
+}
+
 // MARK: - Trung tâm điều khiển mở, đóng
 
 static id (*o_begin)(UIViewController *, SEL, BOOL, BOOL);
@@ -185,6 +194,7 @@ static BOOL InstallHooks(void) {
 	CPHook(overlay, @"didCloseExpandedSensorAttributionViewController", (IMP)h_sensorClosed, (IMP *)&o_sensorClosed);
 	CPHook(controller, @"layoutView:layoutRectForSubview:", (IMP)h_layoutRect, (IMP *)&o_layoutRect);
 	CPHook(controller, @"compactModeFrameForContentModuleContainerViewController:", (IMP)h_compactFrame, (IMP *)&o_compactFrame);
+	CPHook(CPClass(@"CCUIContentModuleContainerViewController"), @"_continuousCornerRadiusForCompactState", (IMP)h_radius, (IMP *)&o_radius);
 	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
 	CPHook(collection, @"layoutSubviews", (IMP)h_collectionLayout, (IMP *)&o_collectionLayout);
 	CPHook(CPClass(@"CCUIButtonModuleView"), @"setSelected:", (IMP)h_setSelected, (IMP *)&o_setSelected);

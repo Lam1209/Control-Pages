@@ -224,6 +224,12 @@ static void Scenario(void) {
 		Say(@"     mô-đun: %@", [[Stage() moduleIdentifiers] componentsJoinedByString:@", "]);
 		Say(@"     máy này dùng được: %@", [[CPNative availableIdentifiers] componentsJoinedByString:@", "]);
 	});
+	Do(0, ^{
+		for (NSString *name in @[@"airdrop", @"bluetooth", @"airplane", @"wifi", @"cellularbars", @"personalhotspot", @"network", @"airplayaudio", @"heart.fill", @"antenna.radiowaves.left.and.right"]) {
+			UIImage *hidden = CPGet1((id)UIImage.class, @"_systemImageNamed:", name);
+			if (!CPSymbol(name, 15, UIImageSymbolWeightSemibold) && !hidden) Check(NO, [@"thiếu biểu tượng " stringByAppendingString:name]);
+		}
+	});
 	Dump(@"cay-1");
 	CheckGrid(@"trang Yêu thích");
 	Shot(@"1-yeu-thich");
@@ -346,8 +352,12 @@ static void Scenario(void) {
 		BOOL (^picked)(NSString *) = CPGet(CPIvar(CPIvar(Stage(), "_editor"), "_library"), @"picked");
 		Check(picked && picked(@"com.apple.control-center.CameraModule"), @"thêm lại nút Camera từ thư viện");
 		Check([CPLayout.shared itemFor:@"com.apple.control-center.CameraModule"] != nil, @"nút Camera có lại trên trang");
+		// Nút chưa bật trong iOS: phải được bật thêm rồi hiện ra
+		Check(picked && picked(@"com.apple.control-center.AppearanceModule"), @"thêm nút Chế độ tối chưa có trong iOS");
 		CPCall(CPIvar(CPIvar(Stage(), "_editor"), "_library"), @"close");
 	});
+	Do(1.0, ^{});
+	Do(0, ^{ Check([Stage() moduleView:@"com.apple.control-center.AppearanceModule"] != nil, @"iOS đã nạp nút Chế độ tối"); });
 	CheckGrid(@"sau khi thêm");
 	Do(0.6, ^{ CPCall(CPIvar(Stage(), "_editor"), @"finish"); });
 	Do(0, ^{ Check(!Stage().editing, @"thoát chế độ sắp xếp"); });
@@ -374,6 +384,9 @@ static void Scenario(void) {
 	CheckGrid(@"mở lại lần hai");
 	Do(1.2, ^{ CPCallBool(gController, @"dismissAnimated:", YES); });
 	Do(0.5, ^{
+		// Tắt hết rồi thì lớp nút gốc phải sạch: không còn phép đổi nào sót lại
+		UIScrollView *scroll = CPIvar(Overlay(), "_scrollView");
+		Check(CATransform3DIsIdentity(scroll.layer.sublayerTransform), @"đóng xong thì lớp nút gốc trở về như cũ");
 		[CPLogText() writeToFile:File(@"nhat-ky.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
 		Say(@"Tổng: %d đạt, %d hỏng", gPassed, gFailed);
 		[gFailed ? @"hong" : @"dat" writeToFile:File(@"xong") atomically:YES encoding:NSUTF8StringEncoding error:nil];
@@ -397,6 +410,7 @@ static id h_load(id self, SEL _cmd) {
 	return [old isKindOfClass:NSSet.class] ? (id)[NSSet setWithArray:all] : all;
 }
 static id h_same(id self, SEL _cmd, id argument) { return argument; }
+static id h_nil(id self, SEL _cmd) { return nil; }
 
 // Máy ảo không có sóng: coi như nút nào cũng dùng được, và điền danh sách mẫu khi menu gốc trống.
 static BOOL h_available(id self, SEL _cmd, CPRadio radio) { return YES; }
@@ -418,6 +432,8 @@ __attribute__((constructor)) static void StartTest(void) {
 	Class repository = CPClass(@"CCSModuleRepository");
 	CPHook(repository, @"_queue_loadAllModuleMetadata", (IMP)h_load, (IMP *)&o_load);
 	for (NSString *name in @[@"_queue_filterModuleMetadataByGestalt:", @"_queue_filterModuleMetadataByAssociatedBundleAvailability:", @"_queue_filterModuleMetadataByVisibilityPreference:"]) CPHook(repository, name, (IMP)h_same, NULL);
+	// Máy ảo không có đèn pin: bộ điều khiển đèn của iOS ném ngoại lệ ngay khi tạo
+	CPHook(object_getClass(CPClass(@"SBUIFlashlightController")), @"sharedInstance", (IMP)h_nil, NULL);
 	CPHook(CPConnect.class, @"isAvailable:", (IMP)h_available, NULL);
 	CPHook(CPConnect.class, @"supports:", (IMP)h_available, NULL);
 	CPHook(CPConnect.class, @"entriesFromSource:", (IMP)h_entries, (IMP *)&o_entries);
