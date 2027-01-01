@@ -35,6 +35,13 @@ static id G(id o,NSString *s){ SEL q=NSSelectorFromString(s); return [o responds
 static id IV(id o,NSString*n){ Ivar v=class_getInstanceVariable([o class],n.UTF8String); return v?object_getIvar(o,v):nil; }
 static id Same(id s,SEL c,id a){ return a; }
 static void HookSame(Class c,NSString *n){ Method m=class_getInstanceMethod(c,NSSelectorFromString(n)); if(m) method_setImplementation(m,(IMP)Same); L(@"hook %@ %@",n,m?@"ok":@"KHONG CO"); }
+static id (*oLoad)(id,SEL);
+static id LoadAll(id self,SEL c){ id old=oLoad(self,c); NSMutableArray *all=[NSMutableArray new]; Class M=NSClassFromString(@"CCSModuleMetadata");
+	for(NSURL *d in IV(self,@"_directoryURLs")){ NSError *e; NSArray *u=[NSFileManager.defaultManager contentsOfDirectoryAtURL:d includingPropertiesForKeys:nil options:0 error:&e]; L(@"thu muc %@: %lu %@",d.lastPathComponent,(unsigned long)u.count,e?:@"");
+		for(NSURL *b in u) if([b.pathExtension isEqualToString:@"bundle"]){ id m=((id(*)(id,SEL,id))objc_msgSend)(M,NSSelectorFromString(@"metadataForBundleAtURL:"),b); if(m)[all addObject:m]; else L(@"khong doc duoc %@",b.lastPathComponent);} }
+	L(@"loadAll cu=%@ (%lu) moi=%lu",[old class],(unsigned long)[old count],(unsigned long)all.count);
+	return [old isKindOfClass:NSSet.class]?(id)[NSSet setWithArray:all]:all; }
+static void Symbols(void){ for(NSString *n in @[@"airdrop",@"bluetooth",@"airplane",@"wifi",@"wifi.slash",@"antenna.radiowaves.left.and.right",@"personalhotspot",@"cellularbars",@"network.badge.shield.half.filled",@"wifi.exclamationmark",@"airplayaudio",@"airplayvideo",@"shazam.logo.fill",@"heart.fill",@"music.note",@"power",@"plus"]){ UIImage *a=[UIImage systemImageNamed:n]; SEL q=NSSelectorFromString(@"_systemImageNamed:"); UIImage *b=[(id)UIImage.class respondsToSelector:q]?((id(*)(id,SEL,id))objc_msgSend)(UIImage.class,q,n):nil; L(@"symbol %@ cong khai=%d rieng=%d",n,a!=nil,b!=nil);} }
 static void DumpBundle(NSString *b){ NSString *p=[NSString stringWithFormat:@"%@/System/Library/ControlCenter/Bundles/%@.bundle",NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"]?:@"",b]; NSBundle *x=[NSBundle bundleWithPath:p]; NSError *e; BOOL ok=[x loadAndReturnError:&e]; L(@"bundle %@ load=%d principal=%@ info=%@ %@",b,ok,x.principalClass,x.infoDictionary[@"CFBundleIdentifier"],e?:@"");
 	unsigned n=0; Class *cl=objc_copyClassList(&n); NSMutableString *s=[NSMutableString new]; for(unsigned i=0;i<n;i++){ const char *im=class_getImageName(cl[i]); if(im&&strstr(im,[b stringByAppendingString:@".bundle"].UTF8String)) DumpClass(cl[i],s);} free(cl); [s writeToFile:[NSString stringWithFormat:@"%@/mod_%@.txt",Out(),b] atomically:YES encoding:NSUTF8StringEncoding error:nil]; }
 __attribute__((constructor)) static void init(void){
@@ -44,7 +51,9 @@ __attribute__((constructor)) static void init(void){
 	Class R=NSClassFromString(@"CCSModuleRepository"); L(@"repo=%@ family=%@",R,G((id)R,@"_deviceFamily"));
 	if(!R){ dlopen("/System/Library/PrivateFrameworks/ControlCenterServices.framework/ControlCenterServices",RTLD_NOW); R=NSClassFromString(@"CCSModuleRepository"); L(@"repo2=%@",R);}
 	HookSame(R,@"_queue_filterModuleMetadataByGestalt:"); HookSame(R,@"_queue_filterModuleMetadataByAssociatedBundleAvailability:"); HookSame(R,@"_queue_filterModuleMetadataByVisibilityPreference:");
+	{ Method m=class_getInstanceMethod(R,NSSelectorFromString(@"_queue_loadAllModuleMetadata")); if(m){ oLoad=(void*)method_getImplementation(m); method_setImplementation(m,(IMP)LoadAll);} L(@"hook loadAll %d",m!=NULL); }
 	After(12,^{
+		Symbols();
 		Class c=NSClassFromString(@"SBControlCenterController");
 		id i=G((id)c,@"sharedInstance"); id vc=G(i,@"viewController"); id mm=IV(vc,@"_moduleManager"); id repo=IV(mm,@"_repository");
 		L(@"vc=%@ mm=%@ repo=%@",vc,mm,repo);
