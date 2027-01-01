@@ -174,11 +174,15 @@ static void CheckGrid(NSString *when) {
 			CGRect have = [view convertRect:view.bounds toView:nil];
 			count++;
 			if (!view || view.hidden || !Near(want, have)) { wrong++; Say(@"     lệch %@: cần %@, có %@ ẩn=%d", item.identifier, NSStringFromCGRect(want), NSStringFromCGRect(have), view.hidden); }
-			UIView *hit = [ControlWindow() hitTest:CGPointMake(CGRectGetMidX(want), CGRectGetMidY(want)) withEvent:nil];
-			if (!stage.editing && ![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ lại trúng %@", item.identifier, hit.class); }
+			if (stage.editing) continue;
+			// Giữa ô, rồi sát mép trên: hàng đầu cao hơn vùng cuộn của iOS
+			for (NSNumber *y in @[@(CGRectGetMidY(want)), @(CGRectGetMinY(want) + 5)]) {
+				UIView *hit = [ControlWindow() hitTest:CGPointMake(CGRectGetMidX(want), y.doubleValue) withEvent:nil];
+				if (![hit isDescendantOfView:view]) { missed++; Say(@"     chạm %@ ở y=%.0f lại trúng %@", item.identifier, y.doubleValue, hit.class); }
+			}
 		}
 		Check(count > 0 && wrong == 0, [NSString stringWithFormat:@"%@: %d ô nằm đúng lưới, %d lệch", when, count, wrong]);
-		Check(missed == 0, [NSString stringWithFormat:@"%@: chạm giữa ô trúng đúng ô (%d trượt)", when, missed]);
+		Check(missed == 0, [NSString stringWithFormat:@"%@: chạm giữa và mép trên trúng đúng ô (%d trượt)", when, missed]);
 	});
 }
 
@@ -214,6 +218,15 @@ static BOOL Visible(void) { return CPBool(gController, @"isVisible"); }
 
 // MARK: Kịch bản
 
+// Kịch bản chia phần để chạy song song trên nhiều máy ảo; không ghi tên phần thì chạy hết
+static BOOL Part(NSString *name) {
+	NSString *only = [[NSString stringWithContentsOfFile:File(@"phan") encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+	return only.length == 0 || [only isEqualToString:name];
+}
+static void PagesAndMenus(void);
+static void Editing(void);
+static void Expanding(void);
+
 static void Scenario(void) {
 	gSteps = [NSMutableArray new];
 	CPPrefs.enabled = YES;
@@ -234,6 +247,30 @@ static void Scenario(void) {
 	CheckGrid(@"trang Yêu thích");
 	Shot(@"1-yeu-thich");
 
+	if (Part(@"trang")) PagesAndMenus();
+	if (Part(@"sap-xep")) Editing();
+	if (Part(@"mo-rong")) Expanding();
+
+	// Chạm chỗ trống để đóng, như gốc
+	Tap(CGPointMake(20, 700), 1.6);
+	Do(0, ^{ Check(!Visible(), @"chạm chỗ trống đóng Trung tâm điều khiển"); });
+	Shot(@"12-da-dong");
+	// Mở lại: về trang đầu, bố cục còn nguyên
+	Do(1.6, ^{ CPCallBool(gController, @"presentAnimated:", YES); });
+	CheckGrid(@"mở lại lần hai");
+	Do(1.2, ^{ CPCallBool(gController, @"dismissAnimated:", YES); });
+	Do(0.5, ^{
+		// Tắt hết rồi thì lớp nút gốc phải sạch: không còn phép đổi nào sót lại
+		UIScrollView *scroll = CPIvar(Overlay(), "_scrollView");
+		Check(CATransform3DIsIdentity(scroll.layer.sublayerTransform), @"đóng xong thì lớp nút gốc trở về như cũ");
+		[CPLogText() writeToFile:File(@"nhat-ky.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+		Say(@"Tổng: %d đạt, %d hỏng", gPassed, gFailed);
+		[gFailed ? @"hong" : @"dat" writeToFile:File(@"xong") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+	});
+	Next();
+}
+
+static void PagesAndMenus(void) {
 	// Vuốt lên sang trang Đang phát, rồi Kết nối. Bắt đầu ngay trên một nút gốc để chắc là vuốt không bị nút nuốt.
 	Trace(@"vuot-1", 1.6);
 	Swipe(CGPointMake(70, 560), CGPointMake(70, 330), 0, 0.18, YES);
@@ -283,7 +320,10 @@ static void Scenario(void) {
 	Tap(CGPointMake(185, 770), 0.9);
 	Do(0, ^{ Check(CPIvar(Stage(), "_panelPage") == nil, @"chạm ra ngoài đóng bảng Kết nối"); });
 
-	// Sắp xếp: nhấn giữ chỗ trống, kéo, đổi cỡ, xóa, thêm
+}
+
+// Sắp xếp: nhấn giữ chỗ trống, kéo, đổi cỡ, xóa, thêm
+static void Editing(void) {
 	Hold(CGPointMake(300, 700), 0.8, 0.5);
 	Do(0, ^{ Check(Stage().editing, @"nhấn giữ chỗ trống vào chế độ sắp xếp"); });
 	Shot(@"6-sap-xep");
@@ -359,12 +399,20 @@ static void Scenario(void) {
 	Do(1.0, ^{});
 	Do(0, ^{ Check([Stage() moduleView:@"com.apple.control-center.AppearanceModule"] != nil, @"iOS đã nạp nút Chế độ tối"); });
 	CheckGrid(@"sau khi thêm");
+	// Một nút gốc ở hàng đầu để thử chạm vào phần nhô khỏi vùng cuộn
+	Do(0.8, ^{
+		Check([CPLayout.shared place:@"com.apple.control-center.CameraModule" at:(CPCell){0, 0, 1, 1}], @"đưa nút Camera lên hàng đầu");
+		[Stage() layoutChanged:YES];
+	});
 	Do(0.6, ^{ CPCall(CPIvar(Stage(), "_editor"), @"finish"); });
 	Do(0, ^{ Check(!Stage().editing, @"thoát chế độ sắp xếp"); });
 	Shot(@"10-sau-sap-xep");
 	CheckGrid(@"sau khi sắp xếp xong");
 
-	// Mở rộng một mô-đun gốc rồi thu lại
+}
+
+// Mở rộng một mô-đun gốc rồi thu lại
+static void Expanding(void) {
 	for (NSString *native in @[@"com.apple.FocusUIModule", @"com.apple.control-center.DisplayModule", CPNativeMedia]) {
 		Do(1.5, ^{ CPCallObject(CPGet(Overlay(), @"moduleCollectionViewController"), @"expandModuleWithIdentifier:", native); });
 		Shot([@"11-mo-" stringByAppendingString:native.pathExtension]);
@@ -375,23 +423,6 @@ static void Scenario(void) {
 		CheckGrid([@"sau khi thu lại " stringByAppendingString:native.pathExtension]);
 	}
 
-	// Chạm chỗ trống để đóng, như gốc
-	Tap(CGPointMake(20, 700), 1.6);
-	Do(0, ^{ Check(!Visible(), @"chạm chỗ trống đóng Trung tâm điều khiển"); });
-	Shot(@"12-da-dong");
-	// Mở lại: về trang đầu, bố cục còn nguyên
-	Do(1.6, ^{ CPCallBool(gController, @"presentAnimated:", YES); });
-	CheckGrid(@"mở lại lần hai");
-	Do(1.2, ^{ CPCallBool(gController, @"dismissAnimated:", YES); });
-	Do(0.5, ^{
-		// Tắt hết rồi thì lớp nút gốc phải sạch: không còn phép đổi nào sót lại
-		UIScrollView *scroll = CPIvar(Overlay(), "_scrollView");
-		Check(CATransform3DIsIdentity(scroll.layer.sublayerTransform), @"đóng xong thì lớp nút gốc trở về như cũ");
-		[CPLogText() writeToFile:File(@"nhat-ky.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
-		Say(@"Tổng: %d đạt, %d hỏng", gPassed, gFailed);
-		[gFailed ? @"hong" : @"dat" writeToFile:File(@"xong") atomically:YES encoding:NSUTF8StringEncoding error:nil];
-	});
-	Next();
 }
 
 // MARK: Nạp các nút gốc trong máy ảo

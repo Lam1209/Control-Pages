@@ -13,6 +13,10 @@ jobs:
   simulator:
     runs-on: macos-15
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: [trang, sap-xep, mo-rong]  # chạy song song, mỗi phần một máy ảo
     steps:
       - uses: actions/checkout@v6
 
@@ -34,10 +38,10 @@ jobs:
           exit 1
 
       - name: Chạy thử
-        run: Tests/chay.sh "$PWD/out/ControlPages.dylib" "$PWD/out"
+        run: Tests/chay.sh "$PWD/out/ControlPages.dylib" "$PWD/out" ${{ matrix.phan }}
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: sim
+          name: sim-${{ matrix.phan }}
           path: out

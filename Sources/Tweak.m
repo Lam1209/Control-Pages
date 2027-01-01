@@ -54,6 +54,21 @@ static CGRect h_frameForSubview(UIView *self, SEL _cmd, UIView *subview) {
 	return o_frameForSubview(self, _cmd, subview);
 }
 
+// Hàng đầu (y=125) cao hơn mép trên vùng cuộn của iOS (y=136): phần nhô ra vẫn phải nhận chạm
+static UIView *(*o_scrollHit)(UIView *, SEL, CGPoint, UIEvent *);
+static UIView *h_scrollHit(UIView *self, SEL _cmd, CGPoint point, UIEvent *event) {
+	UIView *hit = o_scrollHit(self, _cmd, point, event);
+	CPStage *stage = gStage;
+	if ((hit && hit != self) || !stage.active || stage.page != 0 || ![self isDescendantOfView:stage.controller.view]) return hit;
+	for (NSString *identifier in stage.moduleIdentifiers) {
+		UIView *module = [stage moduleView:identifier];
+		if (module.hidden || ![module isDescendantOfView:self]) continue;
+		UIView *inside = [module hitTest:[self convertPoint:point toView:module] withEvent:event];
+		if (inside) return inside;
+	}
+	return hit;
+}
+
 // Khung lúc nghỉ của một ô, iOS hỏi khi mở rộng và thu nhỏ mô-đun
 static CGRect (*o_compactFrame)(id, SEL, UIViewController *);
 static CGRect h_compactFrame(id self, SEL _cmd, UIViewController *container) {
@@ -195,6 +210,7 @@ static BOOL InstallHooks(void) {
 	CPHook(controller, @"layoutView:layoutRectForSubview:", (IMP)h_layoutRect, (IMP *)&o_layoutRect);
 	CPHook(controller, @"compactModeFrameForContentModuleContainerViewController:", (IMP)h_compactFrame, (IMP *)&o_compactFrame);
 	CPHook(CPClass(@"CCUIContentModuleContainerViewController"), @"_continuousCornerRadiusForCompactState", (IMP)h_radius, (IMP *)&o_radius);
+	CPHook(CPClass(@"CCUIScrollView"), @"hitTest:withEvent:", (IMP)h_scrollHit, (IMP *)&o_scrollHit);
 	CPHook(collection, @"frameForSubview:", (IMP)h_frameForSubview, (IMP *)&o_frameForSubview);
 	CPHook(collection, @"layoutSubviews", (IMP)h_collectionLayout, (IMP *)&o_collectionLayout);
 	CPHook(CPClass(@"CCUIButtonModuleView"), @"setSelected:", (IMP)h_setSelected, (IMP *)&o_setSelected);
