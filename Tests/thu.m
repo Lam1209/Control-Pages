@@ -50,6 +50,20 @@ static void Next(void) {
 static void Do(double wait, Work work) {
 	[gSteps addObject:@[@0, ^{ work(); After(wait, ^{ Next(); }); }]];
 }
+// Chờ tới khi đúng, tối đa bấy nhiêu giây: máy ảo lúc nhanh lúc chậm
+static void Until(double limit, BOOL (^ready)(void), NSString *what) {
+	[gSteps addObject:@[@0, ^{
+		CFTimeInterval end = CACurrentMediaTime() + limit;
+		__block Work look = nil;
+		look = ^{
+			BOOL ok = ready();
+			if (!ok && CACurrentMediaTime() < end) { After(0.2, look); return; }
+			Check(ok, what);
+			Next();
+		};
+		look();
+	}]];
+}
 static void Shot(NSString *name) {
 	[gSteps addObject:@[@0, ^{
 		NSString *request = [name stringByAppendingString:@".req"];
@@ -259,8 +273,8 @@ static void Scenario(void) {
 	if (Part(@"mo-rong")) Expanding();
 
 	// Chạm chỗ trống để đóng, như gốc
-	Tap(CGPointMake(20, 700), 1.6);
-	Do(0, ^{ Check(!Visible(), @"chạm chỗ trống đóng Trung tâm điều khiển"); });
+	Tap(CGPointMake(20, 700), 1.0);
+	Until(5, ^BOOL { return !Visible(); }, @"chạm chỗ trống đóng Trung tâm điều khiển");
 	Shot(@"12-da-dong");
 	// Mở lại: về trang đầu, bố cục còn nguyên
 	Do(1.6, ^{ CPCallBool(gController, @"presentAnimated:", YES); });
@@ -408,6 +422,7 @@ static void Editing(void) {
 	CheckGrid(@"sau khi thêm");
 	// Một nút gốc ở hàng đầu để thử chạm vào phần nhô khỏi vùng cuộn
 	Do(0.8, ^{
+		[CPLayout.shared remove:@"cp.connect"];  // lưới đang đầy, chừa chỗ cho ô Đang phát dời xuống
 		Check([CPLayout.shared place:@"com.apple.control-center.CameraModule" at:(CPCell){0, 0, 1, 1}], @"đưa nút Camera lên hàng đầu");
 		[Stage() layoutChanged:YES];
 	});

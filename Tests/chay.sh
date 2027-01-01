@@ -19,6 +19,8 @@ while [ $SECONDS -lt $end ] && [ ! -e "$out/xong" ]; do
   done
   # SpringBoard đã sập thì dừng ngay để đọc báo cáo, khỏi chờ hết giờ
   [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'SpringBoard*' -newer "$out/quay.txt" 2>/dev/null | head -1)" ] && { echo "SpringBoard sập giữa chừng"; sleep 4; break; }
+  # Kịch bản đứng yên quá 60 giây (không ghi thêm dòng nào) thì cũng dừng
+  if [ -e "$out/ket-qua.txt" ] && [ $(( $(date +%s) - $(stat -f %m "$out/ket-qua.txt") )) -gt 60 ]; then echo "Kịch bản đứng giữa chừng"; break; fi
   sleep 0.1
 done
 kill -INT $video 2>/dev/null; wait $video 2>/dev/null
