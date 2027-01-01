@@ -7,7 +7,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - run: xcodebuild -downloadPlatform iOS -buildVersion 16.4 2>&1 | tail -1
+      - run: |
+          for i in 1 2 3; do
+            xcodebuild -downloadPlatform iOS -buildVersion 16.4 > tai.txt 2>&1; tr '\r' '\n' < tai.txt | tail -2
+            for k in 1 2 3 4 5 6; do xcrun simctl list runtimes | grep -q 'iOS 16' && exit 0; sleep 10; done
+          done
+          exit 1
       - run: |
           mkdir -p out
           xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=15.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -o out/probe.dylib probe/probe.m
