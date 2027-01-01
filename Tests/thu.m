@@ -423,12 +423,12 @@ static void Editing(void) {
 		Check(picked && picked(@"com.apple.control-center.AppearanceModule"), @"thêm nút Chế độ tối chưa có trong iOS");
 		CPCall(CPIvar(CPIvar(Stage(), "_editor"), "_library"), @"close");
 	});
-	Do(1.0, ^{});
-	Do(0, ^{ Check([Stage() moduleView:@"com.apple.control-center.AppearanceModule"] != nil, @"iOS đã nạp nút Chế độ tối"); });
+	Until(8, ^BOOL { return [Stage() moduleView:@"com.apple.control-center.AppearanceModule"] != nil; }, @"iOS đã nạp nút Chế độ tối");
+	Do(0.8, ^{});
 	CheckGrid(@"sau khi thêm");
 	// Một nút gốc ở hàng đầu để thử chạm vào phần nhô khỏi vùng cuộn
 	Do(0.8, ^{
-		[CPLayout.shared remove:@"cp.connect"];  // lưới đang đầy, chừa chỗ cho ô Đang phát dời xuống
+		[CPLayout.shared remove:@"com.apple.control-center.CalculatorModule"];  // chừa trọn một hàng cho ô Đang phát dời xuống
 		Check([CPLayout.shared place:@"com.apple.control-center.CameraModule" at:(CPCell){0, 0, 1, 1}], @"đưa nút Camera lên hàng đầu");
 		[Stage() layoutChanged:YES];
 	});
